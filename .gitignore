@@ -39,6 +39,12 @@ docs/superpowers/plans/*
 # Frontend-driven admin rebuild — track these specific tracking docs
 !docs/superpowers/specs/2026-05-05-admin-frontend-driven-prd.md
 !docs/superpowers/plans/2026-05-05-admin-frontend-driven-task-index.md
+# Desktop pet extraction — track design + design-prompt docs
+!docs/superpowers/specs/2026-06-01-desktop-pet-design.md
+!docs/superpowers/specs/2026-06-01-desktop-pet-design-prompts.md
+
+# Brainstorming visual-companion scratch (mockups, server state)
+.superpowers/
 
 # Claude Code working directory (plans, scheduled tasks, cache)
 .claude/
