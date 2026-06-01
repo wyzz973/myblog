@@ -53,6 +53,7 @@
 - 大脑（Swift 移植）：多 provider 注册表（数据驱动）+ 有序 fallback + `URLSession.bytes` 流式 + prompt 流水线 + 离线罐头话兜底。
 - 统一 LLM 配置入口（master/detail）。
 - 上下文捕获子系统 v1：选区(AX) + 剪贴板(合成 Cmd-C) + 拖文件 + 截图 OCR(万能兜底) + PDF + docx + 完整隐私层（三级权限、隐私模式、黑名单、无痕跳过、本地处理）。
+- **AgentWatch 子系统**：实时探测 Claude Code / Codex 等编码 agent 状态（本地事件总线 + hook/notify 推送 + 文件/进程兜底），映射成宠物表情（juggling/conducting/building/notification/happy/error）+ 系统通知（等待批准/完成/出错），一键安装配置。
 - 本地存储（SQLite）：对话归档 / 短期上下文 / 单用户画像 / 用量账本（本地 USD 成本）。
 - gacha 首次掷骰 + 重 roll / 更换 / 图鉴收集视图。
 - macOS Keychain 存密钥；Developer ID 签名 + 公证；Sparkle 自动更新。
@@ -94,6 +95,7 @@
 │ Memory：ShortTermContext · Profile · Archive · UsageLedger   │
 │   （SQLite via GRDB）· Sanitizer(脱敏护栏)                   │
 │ Context：ContextCoordinator + 5 providers + 权限/同意/脱敏   │
+│ AgentWatch：本地事件总线 · 每 agent 适配器 · 状态归一/通知   │
 │ Secrets：Keychain 封装　Usage：token 估算 + 成本             │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -211,7 +213,55 @@ OpenAI（`https://api.openai.com/v1`，gpt-5.4）· xAI Grok（`https://api.x.ai
 
 ---
 
-## 9. 本地存储与记忆（Memory，SQLite via GRDB）
+## 9. AgentWatch 子系统（实时 agent 状态探测）
+
+新增 v1 功能：实时探测本地编码 agent（v1 主攻 Claude Code / Codex，Hermes 等后续）的状态，映射成宠物表情 + 系统通知。与原作状态机的 `juggling agents` / `conducting` / `building` 天然契合。
+> 关于 Hermes：经查 = Nous Research 的 **Hermes Agent**（2026-02 开源），是通用自主 agent（非编码 CLI），可监测性最弱（无对外事件契约）；它会委派 Claude Code 干编码活，故其编码状态多经 Claude Code 适配器即可见。列为 best-effort 后续。
+
+### 9.1 结构（PetKit 内）
+三层：
+- **本地事件总线**：pet 绑定 loopback HTTP（`127.0.0.1:PORT`）+ Unix domain socket（`~/Library/Application Support/<App>/bus.sock`，低延迟、无端口冲突、无防火墙弹窗）。所有输入归一为统一 schema：`{agent, event, session_id, cwd, repo, tool_name?, message?, error_type?, ts}`。**观察型，总返回 200**（Claude Code 的 http hook 把非 2xx 当非阻塞错误 → AgentWatch 永不卡住 agent）。
+- **每 agent 适配器**：声明能力集 `{push|poll, can-detect-permission/idle/done}`，UI 据此对"推断"状态显示更柔和/不确定的表情。
+- **协调/兜底层**：push 缺失或中途启动时用 pull 自愈，归一进单一状态存储，去重/防抖后驱动宠物动画 + `UNUserNotificationCenter`。
+
+检测策略 **push 为主、pull 兜底**：
+1. **push（真相源）**：agent 原生 hook/notify 把事件 POST 到总线（亚秒级、带 session_id+cwd，多 agent 归属免费）。
+2. **pull（自愈）**：FSEvents 监听 `~/.claude/projects`、`~/.codex/sessions`；轮询 `~/.claude/sessions/<pid>.json`（`status` busy|idle + `updatedAt`）；~2s 进程扫描 + `kill -0` 校验（sessions 文件退出不删，必须查活+时效，防 ghost 会话）。
+- MCP **不**作骨干（请求/响应式，看不到 turn-complete/idle/permission/death）。
+
+### 9.2 适配器
+- **Claude Code（最完整，push 为主）**：一键幂等合并 hooks 到 `~/.claude/settings.json`，优先 `type:"http"` POST 到 `127.0.0.1`（v2.1.141+，原生无 shell；`allowedEnvVars`+header 带 token），旧版回落 `type:"command"` curl/nc 到 UDS。注册 `Notification`(matcher `""` 同时拿 permission_prompt 与 idle_prompt)、`Stop`/`SubagentStop`、`StopFailure`(error_type)、`PreToolUse`/`PostToolUse`(tool_name)、`UserPromptSubmit`、`SessionStart`/`SessionEnd`、`PreCompact`/`PostCompact`。reconciliation 读 `sessions/<pid>.json` + transcript JSONL mtime。能力：push +permission +idle +done。
+- **Codex（两档）**：always-on `notify` 写 `~/.codex/config.toml`（root key，须置于 `[tables]` 前；项目级被忽略，必须 user 级），argv[1] 单 JSON `{type:"agent-turn-complete", thread-id, turn-id, cwd, last-assistant-message}`——**只报完成**。opt-in `features.hooks=true` + `~/.codex/hooks.json` 注册 `PermissionRequest`(=等待批准) + `Stop`。零配置回落：tail `~/.codex/sessions/.../rollout-*.jsonl`（活动/turn 边界，但拿不到批准）。
+- **Hermes（best-effort，后续）**：gateway PID 探活（在/不在=在线/离线）+ SQLite session 表新行=活动启发式；可选 in-tree builtin hook/plugin 推总线（实验性）。
+
+### 9.3 统一状态模型
+每会话状态机：`SESSION_START → RUNNING(thinking) → TOOL_RUNNING → {AWAITING_PERMISSION | AWAITING_INPUT} → DONE/IDLE`；外加 `COMPACTING`、`ERROR`、`OFFLINE`。会话记录 `{agent, session_id, cwd, repo, state, tool_name?, message?, pid, lastUpdated}`。
+诚实规则：`AWAITING_PERMISSION` 仅 Claude Code（总是）/ Codex（仅 hooks 开）可靠 push，transcript/rollout 尾随**推不出**；Claude 的 `Stop` ≠ 任务完成且 Ctrl-C 不触发 → `Stop` 配合 `Notification(idle_prompt)`。能力标志决定 UI 哪些转移可信、哪些是推断。
+
+### 9.4 映射到宠物状态 + 系统通知
+- `SESSION_START` → conducting（无通知）
+- `RUNNING` → thinking（环境态，无通知）
+- `TOOL_RUNNING` → building（可标 tool_name，无通知）
+- **多会话并行 → juggling**（宠物杂耍 N 个球 = N 个活跃 agent）
+- `COMPACTING` → building 的"整理"节拍
+- **`AWAITING_PERMISSION` → notification(紧急) + 系统通知"Claude/Codex 需要你批准运行 <tool>"带声音**（最高价值；点击聚焦来源终端，按 `TERM_PROGRAM`/`CURSOR_TRACE_ID` 设激活 bundle-id）
+- `AWAITING_INPUT` → notification(温和) + "Claude 在等你下一条"
+- `DONE` → happy/庆祝 + 通知"完成：<片段>"（`Stop`+`idle_prompt` 防抖合一）
+- `ERROR` → error + 通知（带 error_type：rate_limit/authentication_failed/billing_error/server_error…）
+- `OFFLINE` → 从杂耍撤一个球；最后一个则回 idle；意外崩溃软提示
+- 通知用 `UNUserNotificationCenter`；**onboarding 必须请求并校验通知权限**（否则横幅静默失败）。
+
+### 9.5 安装 UX（粘贴零次）
+"连接我的编码 agent"一键：幂等**合并**配置（绝不覆盖用户已有 hooks；多 hook 并存；总 exit 0 / 返回 200；不阻塞）；提供"卸载"只删 pet 自己的条目；自检（触发假事件确认总线收到）；缺通知权限则深链系统设置。Codex 若已有 notify 程序则警告（只允许一个）并提供串联。happy path 无需手动粘贴；手动 snippet 仅作回落。
+
+### 9.6 范围与边界
+- **v1**：Claude Code 全生命周期（http hook + 兜底）+ 事件总线 + 状态映射 + 通知 + Codex 两档（notify always + hooks opt-in，后者 gated 在"更丰富的 Codex 状态(实验)"开关后）。
+- **后续**：Hermes（PID/DB）· opencode（SSE `/event`，无需注入，易接）· Gemini CLI / Qwen Code · 通用 `pet run -- <cmd>` 包装 · Codex app-server host 模式（仅当 pet 自己起会话）· 远程/SSH（反向端口转发或 ntfy 中继）。
+- **边界**：纯本地/单机（远程会话不可见）；hook/notify 非默认开启（靠安装器注入）；版本漂移（已对齐 Claude Code 2.1.159 / Codex 0.134.0，适配器须容忍字段缺失、不硬失败）；并发多会话需总线去重/防抖防通知风暴（按 session_id+cwd 标识）。
+
+---
+
+## 10. 本地存储与记忆（Memory，SQLite via GRDB）
 
 塌缩"多匿名访客" → **单一本地 profile**（首次启动生成 UUID，无 cookie/IP）。
 
@@ -223,7 +273,7 @@ OpenAI（`https://api.openai.com/v1`，gpt-5.4）· xAI Grok（`https://api.x.ai
 
 ---
 
-## 10. 物种与养成（Species + Gacha）
+## 11. 物种与养成（Species + Gacha）
 
 - 27 物种从 `PET_ATLAS.md` + alembic `0016` 种子 → 打包 `species.json`（bundle 资源；单一事实源，去掉源系统的 4 处同步负担）。每条：slug、中文名、稀有度、颜色、称号、性格、口头禅、ASCII frames（含 `{E}`）、stats、行为旋钮、描述、相处建议。
 - **GachaRoller**：首次启动**本地加权掷骰**（稀有度权重 common 50 / uncommon 25 / rare 15 / epic 7 / legendary 3，可选 pity 保底），结果落本地。**重新设计**源 IP/UA 哈希分配（桌面无此输入）。
@@ -231,7 +281,7 @@ OpenAI（`https://api.openai.com/v1`，gpt-5.4）· xAI Grok（`https://api.x.ai
 
 ---
 
-## 11. 错误处理与离线降级
+## 12. 错误处理与离线降级
 
 - **大脑**：provider 链按序试 → 全失败回本地 `localLine()` 罐头话（完全离线可用）。流式中途断 → 已收 chunk 保留 + 标记 fallback。
 - **权限缺失**：优雅降级到可用层（见 §8.2/8.4）。
@@ -239,7 +289,7 @@ OpenAI（`https://api.openai.com/v1`，gpt-5.4）· xAI Grok（`https://api.x.ai
 
 ---
 
-## 12. 安全与隐私
+## 13. 安全与隐私
 
 - API key 存 **macOS Keychain**（Keychain Services），UI/存储只持句柄，绝不明文落盘。
 - 非沙盒 + 单一签名 .app bundle（TCC 责任进程归属对裸二进制/helper/exec 子进程会失效；macOS 26.1 裸二进制甚至从屏幕录制列表消失）——**所有捕获在 bundle 内进行，绝不 shell 出 `screencapture`**。
@@ -248,7 +298,7 @@ OpenAI（`https://api.openai.com/v1`，gpt-5.4）· xAI Grok（`https://api.x.ai
 
 ---
 
-## 13. 测试策略
+## 14. 测试策略
 
 - **PetKit 纯域单测（重心）**：
   - 大脑移植正确性：`PromptBuilder` 输出对齐 Python `pet_prompt`（黄金样例）、provider 分派、fallback 顺序、SafeFormatter 边界、token/成本估算。
@@ -256,12 +306,13 @@ OpenAI（`https://api.openai.com/v1`，gpt-5.4）· xAI Grok（`https://api.x.ai
   - GachaRoller：权重分布统计测试 + pity。
   - Sanitizer：脱敏正则用例。
   - ContextCoordinator：各 App 类型的回落链选择（mock provider）。
+  - AgentWatch：适配器对**录制的 hook/notify 事件**回放（Claude Code http hook JSON、Codex notify argv[1]）；状态机归一 + 去重/防抖；安装器幂等合并与卸载。
 - **UI**：SwiftUI 预览 + 关键交互快照（气泡打字机、手势、配置页）。
 - **集成冒烟**：上下文 provider 对各 App 类型的手动清单（Safari/Chrome/Preview/Word/VSCode/终端）。
 
 ---
 
-## 14. 分发与打包
+## 15. 分发与打包
 
 - Developer ID 签名 + 公证，DMG 直接下载。非沙盒（AX 要求）→ 不上 Mac App Store（至少 AX 版）。
 - **Sparkle** 自动更新。
@@ -269,7 +320,7 @@ OpenAI（`https://api.openai.com/v1`，gpt-5.4）· xAI Grok（`https://api.x.ai
 
 ---
 
-## 15. 工程布局（新独立仓库）
+## 16. 工程布局（新独立仓库）
 
 设计获批后于 `~/Desktop/project/DesktopPet/`（名称待定）`git init`：
 
@@ -291,7 +342,7 @@ DesktopPet/
 
 ---
 
-## 16. 风险与待验证（来自研究）
+## 17. 风险与待验证（来自研究）
 
 - **AX 选区在 Chromium/Electron/Word/Adobe/JetBrains/终端不可靠** → 这些 App 直接走截图+OCR。
 - **合成 Cmd-C 会改剪贴板** → 必须保存并还原；仅作回退。
@@ -307,18 +358,19 @@ DesktopPet/
 
 ---
 
-## 17. 关键参考（研究取证，节选）
+## 18. 关键参考（研究取证，节选）
 
 - OpenAI 兼容是 2026 "窄腰"标准（LMCache 2026-05）；LiteLLM `openai_compatible` 文档；Gemini 官方 OpenAI 兼容端点；xAI/DeepSeek/Moonshot 文档。
 - 配置入口范式：Cherry Studio 自定义 provider 文档、Cline OpenAI-compatible 文档。
 - 上下文捕获：Apple `kAXSelectedTextAttribute` / `SCScreenshotManager`（WWDC23）/ Vision `RecognizeDocumentsRequest`（WWDC25）/ `VNRecognizeTextRequest` / PDFKit OCR(`saveTextFromOCROption`) / `NSAttributedString.officeOpenXML` / Safari·Chrome 原生消息 / Defuddle vs Readability / PopClip 失败清单 / Rewind 拆解（被否的连拍范式）/ macOS Sequoia 屏幕录制提示频率 / TCC 责任进程踩坑（macOS Tahoe）。
 - 密钥：keyring-rs（v4 拆分）/ Electron safeStorage（仅作对照）。
-- 完整引用见 brainstorming 期间三轮研究工作流的输出（LLM 厂商/外壳、macOS 上下文捕获）。
+- AgentWatch：Claude Code hooks 官方文档（`code.claude.com/docs/en/hooks`）· Codex notify/hooks（`developers.openai.com/codex`）· Hermes Agent 仓库（`github.com/NousResearch/hermes-agent`）· 社区监视器 gmr/claude-status、usedhonda/cc-status-bar、armandsalle/claude-notify、c9watch（min-chen-lee）。
+- 完整引用见 brainstorming 期间四轮研究工作流的输出（系统理解、LLM 厂商/外壳、macOS 上下文捕获、agent 状态探测）。
 
 ---
 
-## 18. 待办（实现前）
+## 19. 待办（实现前）
 - 产品命名（仓库/App 名）。
 - 最低 macOS 版本（建议 macOS 14+，macOS 26 走结构化 OCR 增强路径）。
 - 配套**设计 prompt 文档**（给 Stitch/Claude design）见同目录 `2026-06-01-desktop-pet-design-prompts.md`。
-- v1 范围较大但内聚（单一 App）。实现计划应拆成里程碑分步交付与验证，建议顺序：M1 外壳浮窗+状态机+手势 → M2 大脑移植+配置入口（可对话）→ M3 本地存储+记忆 → M4 上下文捕获子系统+隐私 → M5 物种/gacha/图鉴 → M6 漫游/通知/打包公证。
+- v1 范围较大但内聚（单一 App）。实现计划应拆成里程碑分步交付与验证，建议顺序：M1 外壳浮窗+状态机+手势 → M2 大脑移植+配置入口（可对话）→ M3 本地存储+记忆 → M4 上下文捕获子系统+隐私 → M5 AgentWatch（agent 状态探测+通知）→ M6 物种/gacha/图鉴 → M7 漫游/打包公证。

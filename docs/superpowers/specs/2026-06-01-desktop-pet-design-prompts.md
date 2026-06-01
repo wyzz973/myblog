@@ -162,6 +162,33 @@ light + dark.
 
 ---
 
+## 8. AgentWatch（编码 agent 状态面板 + 连接 + 通知）
+
+```
+Three related macOS-native moments for an "AgentWatch" feature that monitors local coding agents
+(Claude Code, Codex) and surfaces their state through the pet + notifications.
+
+(A) AGENT STATUS PANEL: a compact frosted popover (opened from the pet or menu bar) listing live
+agent sessions. Each row: an agent glyph (Claude Code / Codex), the repo/folder name (cwd), a state
+chip (Running / Tool: Bash / Awaiting permission / Awaiting input / Done / Error) with a matching
+color, and a tiny elapsed timer. A header line shows the pet "juggling N agents". Clicking a row
+focuses that agent's terminal. Calm, glanceable, premium; light + dark.
+
+(B) "CONNECT MY CODING AGENTS" setup screen: a friendly onboarding card listing detected agents
+(Claude Code ✓ installed, Codex ✓ installed, Hermes — not found) each with a one-tap "Connect"
+button that says it will "safely merge a hook into your config (you can undo anytime)". Show a
+success state with a green check and a "Send a test event" button. Include a small "Advanced: show
+the snippet" disclosure. Trustworthy, low-friction; light + dark.
+
+(C) NOTIFICATION STYLES: show 3 native macOS notification banners from the pet:
+  - urgent "🐾 Claude Code needs approval to run: rm -rf build/" with Approve-in-terminal affordance,
+  - gentle "🐾 Claude finished — \"Refactored the auth module\"",
+  - error "🐾 Codex hit a rate limit".
+Make them feel like first-party macOS notifications with the pet's identity.
+```
+
+---
+
 ### 备注给实现者（我自己）
 - 出稿后我把视觉落成 SwiftUI；ASCII 精灵的 frames/颜色来自 `species.json`，状态机/手势来自 spec §5。
 - 配置页字段与 `Provider` 数据模型一一对应（spec §6.1 / §7）。
