@@ -2,6 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **✅ 状态：M1 已完成（2026-06-01）。** 在新仓库 `~/Desktop/project/DesktopPet/` 实现，10 个提交（`78811e1`→`9f341fc`）。验收：19 个测试全绿、`swift build` 全包通过、PetApp 启动冒烟无崩溃、`main` 未动。
+> **环境偏差**：本机仅装 Command Line Tools（无完整 Xcode），其 SDK 不含 XCTest 运行时 → 测试从计划里的 XCTest **1:1 移植为 Apple Swift Testing**（`import Testing`/`@Test`/`#expect`，断言语义不变），经仓库内 `./run-tests.sh` 运行（裸 `swift test` 在此环境不可用）。另：`SpeciesCatalog.loadBundled` 拆为无参 + 带 `bundle:` 两个重载（Swift 6 下 `Bundle.module` 为 internal，不能作 public 函数默认参数）；`SpriteRenderer` 加 `import Foundation`、`PetRootView` 加 `import Combine`。后续里程碑（M2+）的计划应直接采用 Swift Testing。
+
 **Goal:** 在一个全新的独立 Swift 仓库里，做出一只**能在 macOS 桌面上常驻、透明置顶、可拖拽、有帧动画与状态机、点击有反应**的 ASCII 宠物（暂用本地罐头话，无 LLM）。
 
 **Architecture:** SwiftPM 包，三类目标：`PetKit`（纯域逻辑：物种模型/精灵渲染/状态机，无 UI，可 `swift test`）、`PetApp`（可执行：AppKit 透明 `NSPanel` 浮窗 + SwiftUI 渲染 + 手势）、`PetKitTests`。M1 用 SwiftPM 可执行直接 `swift run` 开发；正式 .app bundle/签名/公证留到 M7。
