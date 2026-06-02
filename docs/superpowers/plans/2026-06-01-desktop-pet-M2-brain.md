@@ -8,6 +8,8 @@
 
 **Tech Stack:** Swift 6, SwiftPM, Foundation `URLSession.bytes(for:)`（原生 SSE 流式）, AppKit/SwiftUI, Security/Keychain, Swift Testing（`import Testing`/`@Test`/`#expect`，经仓库 `./run-tests.sh` 运行——本环境无 XCTest）。
 
+**Dependencies:** **零运行时 SwiftPM 依赖**（OSS 调研结论：单用户/macOS-only/面小，八个组件全部手写最优；MacPaw/OpenAI、SwiftOpenAI、AIProxySwift、SwiftAnthropic、KeychainAccess 的多租户/密钥保护/广度我们都不需要，且 pre-1.0 churn 大。macai(Apache-2.0) 验证了两适配器结构）。唯一**仅测试**的备选依赖 `dfed/swift-testing-expectation`(MIT) 只有在 Gateway/Brain 出现 `confirmation()` 覆盖不了的"延后回调"时才加（M2 用不到）。规模增长的逃生口：工具调用/Responses/Realtime → SwiftOpenAI；iCloud 密钥同步/Touch-ID → Valet。
+
 > 关联设计：`MyBlog:docs/superpowers/specs/2026-06-01-desktop-pet-design.md` §6（大脑）、§7（统一配置入口）；视觉方向见 `-design-prompts.md` §1（气泡）、§2（Providers 配置页）。M2 做功能与最小界面；精美视觉待 Stitch/Claude design 出稿后精修。
 > **接续 M1**：仓库已存在，`PetKit`/`PetApp`/`Tests` 与 `run-tests.sh`/`Package.swift`（Swift Testing 配置）就绪。所有新测试沿用 Swift Testing。
 
@@ -628,11 +630,13 @@ git commit -m "feat(brain): Anthropic SSE parser (pure)"
 ## Task 7: 适配器协议 + 两个适配器
 
 **Files:**
+- Create: `Sources/PetKit/Brain/AsyncBytes+SSE.swift`（字节级 `allLines` 分行器）
 - Create: `Sources/PetKit/Brain/LLMAdapter.swift`
 - Create: `Sources/PetKit/Brain/OpenAICompatAdapter.swift`
 - Create: `Sources/PetKit/Brain/AnthropicAdapter.swift`
+- Test: `Tests/PetKitTests/AsyncBytesSSETests.swift`
 
-> 网络方法不做单测（集成）；它们复用已单测的解析器。本任务以编译 + 后续 Gateway 测试覆盖结构。
+> 网络方法不做单测（集成）；它们复用已单测的解析器。**关键修正（OSS 调研）**：不能用 `URLSession.AsyncBytes.lines` 喂 SSE——它会**丢空行**（SSE 事件分隔符）且仅 UTF8，会破坏 Anthropic 多行 `event:`/`data:` 帧。改用下面的字节级 `allLines`（保留空行、去 `\r`），它本身可单测。
 
 - [ ] **Step 1: 写适配器协议**
 
@@ -679,8 +683,8 @@ public struct OpenAICompatAdapter: LLMAdapter {
                         throw AdapterError.http(http.statusCode)
                     }
                     var buffer = ""
-                    for try await line in bytes.lines {
-                        buffer += line + "\n\n"   // bytes.lines 已去分隔；补回成解析器期望的帧
+                    for try await line in bytes.allLines {   // 保留空行的字节级分行
+                        buffer += line + "\n"                 // 真空行重建 \n\n 帧边界
                         let (frames, rest) = OpenAISSEParser.parse(buffer: buffer)
                         buffer = rest
                         for f in frames {
@@ -754,8 +758,8 @@ public struct AnthropicAdapter: LLMAdapter {
                         throw AdapterError.http(http.statusCode)
                     }
                     var buffer = ""
-                    for try await line in bytes.lines {
-                        buffer += line + "\n\n"
+                    for try await line in bytes.allLines {   // 保留空行的字节级分行
+                        buffer += line + "\n"                 // 真空行重建 \n\n 帧边界
                         let (frames, rest) = AnthropicSSEParser.parse(buffer: buffer)
                         buffer = rest
                         for f in frames {
@@ -774,16 +778,79 @@ public struct AnthropicAdapter: LLMAdapter {
 }
 ```
 
-- [ ] **Step 4: 编译确认**
+- [ ] **Step 4: 写字节级 allLines 分行器**
 
+`Sources/PetKit/Brain/AsyncBytes+SSE.swift`:
+```swift
+import Foundation
+
+extension AsyncSequence where Element == UInt8 {
+    /// 非破坏性按行切分：保留空行（SSE 的事件分隔），去掉行尾 \r。
+    /// URLSession.AsyncBytes.lines 会丢空行且仅 UTF8——对 SSE 不可用（OSS 调研结论）。
+    var allLines: AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    var acc: [UInt8] = []
+                    for try await byte in self {
+                        if byte == 0x0A {                         // \n
+                            if acc.last == 0x0D { acc.removeLast() }  // 去 \r
+                            continuation.yield(String(decoding: acc, as: UTF8.self))
+                            acc.removeAll(keepingCapacity: true)
+                        } else {
+                            acc.append(byte)
+                        }
+                    }
+                    if !acc.isEmpty { continuation.yield(String(decoding: acc, as: UTF8.self)) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+```
+
+- [ ] **Step 5: 写 allLines 测试（验证保留空行 + 去 \r）**
+
+`Tests/PetKitTests/AsyncBytesSSETests.swift`:
+```swift
+import Testing
+import Foundation
+@testable import PetKit
+
+@Suite struct AsyncBytesSSETests {
+    private func byteStream(_ s: String) -> AsyncStream<UInt8> {
+        AsyncStream { c in for b in Array(s.utf8) { c.yield(b) }; c.finish() }
+    }
+    @Test func preservesBlankLinesBetweenEvents() async throws {
+        let fixture = "event: a\ndata: 1\n\nevent: b\ndata: 2\n\n"
+        var lines: [String] = []
+        for try await line in byteStream(fixture).allLines { lines.append(line) }
+        #expect(lines == ["event: a", "data: 1", "", "event: b", "data: 2", ""])
+    }
+    @Test func stripsTrailingCR() async throws {
+        var lines: [String] = []
+        for try await line in byteStream("data: x\r\n\r\n").allLines { lines.append(line) }
+        #expect(lines == ["data: x", ""])
+    }
+}
+```
+
+- [ ] **Step 6: 运行 allLines 测试 + 全包编译确认**
+
+Run: `./run-tests.sh --filter AsyncBytesSSETests`
+Expected: PASS（2 个）。
 Run: `swift build --target PetKit`
 Expected: `Build complete!`
 
-- [ ] **Step 5: 提交**
+- [ ] **Step 7: 提交**
 
 ```bash
-git add Sources/PetKit/Brain/LLMAdapter.swift Sources/PetKit/Brain/OpenAICompatAdapter.swift Sources/PetKit/Brain/AnthropicAdapter.swift
-git commit -m "feat(brain): LLMAdapter protocol + OpenAI-compat & Anthropic adapters"
+git add Sources/PetKit/Brain/AsyncBytes+SSE.swift Sources/PetKit/Brain/LLMAdapter.swift Sources/PetKit/Brain/OpenAICompatAdapter.swift Sources/PetKit/Brain/AnthropicAdapter.swift Tests/PetKitTests/AsyncBytesSSETests.swift
+git commit -m "feat(brain): LLMAdapter + OpenAI/Anthropic adapters + byte-level allLines SSE splitter"
 ```
 
 ---
@@ -950,6 +1017,7 @@ git commit -m "feat(brain): Gateway with ordered fallback -> AsyncStream<SummonE
 - Test: `Tests/PetKitTests/KeychainTests.swift`
 
 > 真实 Keychain 在测试环境可能因无 entitlement/钥匙串而不可用 → 抽象成协议，单测用内存假实现；真实实现手动/运行时验证。
+> 规范说明（OSS 调研）：每次调用建**新**查询字典（macOS 已知坑）；本实现用 delete-then-add（可接受），更经典的是 `SecItemAdd` 遇 `errSecDuplicateItem` 再 `SecItemUpdate(kSecValueData)`。`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` 保证重启后可用且不离开本机。
 
 - [ ] **Step 1: 写失败测试（内存假实现）**
 
@@ -1010,6 +1078,7 @@ public struct KeychainSecretStore: SecretStore {
             kSecAttrService as String: service,
             kSecAttrAccount as String: id,
             kSecValueData as String: Data(key.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
         let status = SecItemAdd(q as CFDictionary, nil)
         guard status == errSecSuccess else { throw KeychainError.status(status) }
@@ -1427,6 +1496,7 @@ git commit -m "feat(app): streaming speech bubble wired to PetController"
 - Modify: `Sources/PetApp/AppDelegate.swift`
 
 > 信息架构见 spec §7 / design-prompts §2。M2 做**可用**的最小版：列出 provider、增/改一个（名称/类型/baseURL/key/默认模型）、保存（key 入 Keychain、provider 入 JSON）、Base URL 实时解析预览。完整 master/detail 精修待视觉稿。
+> 范式（macai, Apache-2.0）：后续加的 **Test Connection 必须复用运行时适配器**（构造 Provider+key 发一次真实流式请求），绿灯=真请求可用；`resolvedURL` 归一化要防重复 `/v1` 并尊重 Gemini 的 `/openai` 后缀。
 
 - [ ] **Step 1: 写 ProvidersConfigView**
 
