@@ -2,6 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **✅ 状态：M2 已完成（2026-06-02）。** 实现前做了 OSS 调研（结论：零运行时依赖、全部手写；修复 SSE 字节分行 bug）。在 DesktopPet 仓库新增 14 个提交（总 25），验收：**45 个测试全绿**、`swift build` 全包通过、两个适配器确用 `bytes.allLines`、零外部依赖（无 `.package(`/`Package.resolved`）、PetApp 启动冒烟无崩溃、`main` 未动。
+> **唯一未自动验**：点击宠物的**真实端到端流式回复需用户自备 API key**（无 key/失败的本地兜底路径已被 `GatewayTests` 自动覆盖）。
+> **环境偏差**：沿用 M1 的 Swift Testing + `./run-tests.sh`；Swift 6 严格并发下给 `AppDelegate`/`SettingsWindowController`/`ProvidersConfigModel` 加 `@MainActor`、入口用 `MainActor.assumeIsolated`（均在主线程，符合 idiom，未改公开 API）。
+
 **Goal:** 把宠物"大脑"从 Python 移植成 Swift，配一个最小但真实的"统一 LLM 配置入口"，使**点击宠物 → 调用用户配置的 provider → 流式 LLM 回复渲染进对话气泡**（替换 M1 的 `happy` 占位）。
 
 **Architecture:** 在既有 `~/Desktop/project/DesktopPet/` 仓库的 `PetKit` 里新增 `Brain` 子域：provider 数据模型 + 两个适配器（OpenAI 兼容 / Anthropic，纯 SSE 解析可单测 + URLSession.bytes 网络）+ 有序 fallback 网关（`AsyncStream<SummonEvent>`）+ 提示词流水线（`SafeFormatter` + `PromptBuilder` + 数据化的 BASE_INSTRUCTION/模式模板）+ Keychain 密钥 + 本地 provider 配置存储。`PetApp` 加最小配置界面 + 流式气泡，并把点击接到 `Brain.summon`。短期/长期记忆是 M3，本里程碑单轮（history 为空）。
