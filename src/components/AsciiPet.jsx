@@ -655,7 +655,8 @@ export default function AsciiPet({ hint = null }) {
         document.body,
       )}
 
-      {!mini && !profileOpen && (
+      {/* 聊天框自带关闭钮,打开时开关退场,别挤在框边上 */}
+      {!mini && !profileOpen && !chatOpen && (
         <button
           type="button"
           className="pet-chat-toggle pet-ctl"
@@ -757,7 +758,8 @@ export default function AsciiPet({ hint = null }) {
         ) : null;
       })()}
 
-      {cfg.icon && !mini && (
+      {/* 状态圆徽只在安静时露出 —— 说话气泡在头顶,两者会叠在一起 */}
+      {cfg.icon && !mini && !speech && (
         <div className="clawd-icon" style={{ color }}>{cfg.icon}</div>
       )}
 
