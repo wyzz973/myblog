@@ -184,7 +184,8 @@ async def robots_txt() -> Response:
         "User-agent: *\n"
         "Allow: /\n"
         "Disallow: /api/admin/\n"
-        f"Sitemap: {base}/api/sitemap.xml\n"
+        # 根路径版本 —— 生产 nginx 把 /sitemap.xml 代理到 /api/sitemap.xml
+        f"Sitemap: {base}/sitemap.xml\n"
     )
     return Response(
         content=body.encode("utf-8"),

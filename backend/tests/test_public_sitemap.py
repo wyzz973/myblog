@@ -169,9 +169,9 @@ async def test_robots_txt_allows_crawl_with_sitemap_pointer(client):
     assert "User-agent: *" in body
     assert "Allow: /" in body
     assert "Disallow: /api/admin/" in body
-    # Sitemap absolute pointer
+    # Sitemap absolute pointer — root path (nginx proxies it to /api/)
     assert "Sitemap: " in body
-    assert "/api/sitemap.xml" in body
+    assert "/sitemap.xml" in body
 
 
 async def test_robots_txt_publicly_accessible(client):
