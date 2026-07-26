@@ -37,3 +37,17 @@ class MediaUploadFailure(BaseModel):
 class MediaUploadResponse(BaseModel):
     ok: list[MediaItem]
     failed: list[MediaUploadFailure]
+
+
+class MediaBulkDeleteRequest(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class MediaBulkSkipped(BaseModel):
+    id: int
+    reason: str
+
+
+class MediaBulkDeleteResponse(BaseModel):
+    deleted: list[int]
+    skipped: list[MediaBulkSkipped]

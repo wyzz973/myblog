@@ -393,3 +393,73 @@ async def test_preview_token_404_when_post_missing(client, auth):
         "/api/admin/posts/does-not-exist/preview-token", headers=auth,
     )
     assert r.status_code == 404
+
+
+# ── bulk status / delete ────────────────────────────────────────────
+
+
+def _bulk_md(pid: str, n: str, status: str = "draft") -> str:
+    return GOOD_MD.replace("test-post-1", pid).replace('"999"', f'"{n}"').replace(
+        "status: published", f"status: {status}"
+    )
+
+
+async def test_bulk_requires_auth(client):
+    r = await client.post(
+        "/api/admin/posts/bulk", json={"ids": ["x"], "action": "publish"}
+    )
+    assert r.status_code == 401
+
+
+async def test_bulk_publish_then_draft(client, auth):
+    for pid, n in (("bulk-a", "981"), ("bulk-b", "982")):
+        await client.delete(f"/api/admin/posts/{pid}", headers=auth)
+        r = await client.post(
+            "/api/admin/posts", json={"markdown": _bulk_md(pid, n)}, headers=auth
+        )
+        assert r.status_code == 201, r.text
+
+    r = await client.post(
+        "/api/admin/posts/bulk",
+        json={"ids": ["bulk-a", "bulk-b"], "action": "publish"},
+        headers=auth,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == {"affected": 2, "action": "publish"}
+    g = await client.get("/api/admin/posts/bulk-a", headers=auth)
+    assert g.json()["status"] == "published"
+
+    r = await client.post(
+        "/api/admin/posts/bulk",
+        json={"ids": ["bulk-a"], "action": "draft"},
+        headers=auth,
+    )
+    assert r.json()["affected"] == 1
+    g = await client.get("/api/admin/posts/bulk-a", headers=auth)
+    assert g.json()["status"] == "draft"
+
+    # ids that don't exist simply don't count toward affected
+    r = await client.post(
+        "/api/admin/posts/bulk",
+        json={"ids": ["bulk-a", "no-such-post"], "action": "publish"},
+        headers=auth,
+    )
+    assert r.json()["affected"] == 1
+
+    r = await client.post(
+        "/api/admin/posts/bulk",
+        json={"ids": ["bulk-a", "bulk-b"], "action": "delete"},
+        headers=auth,
+    )
+    assert r.json() == {"affected": 2, "action": "delete"}
+    g = await client.get("/api/admin/posts/bulk-a", headers=auth)
+    assert g.status_code == 404
+
+
+async def test_bulk_rejects_unknown_action(client, auth):
+    r = await client.post(
+        "/api/admin/posts/bulk",
+        json={"ids": ["x"], "action": "explode"},
+        headers=auth,
+    )
+    assert r.status_code == 422

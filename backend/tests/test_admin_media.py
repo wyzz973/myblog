@@ -494,3 +494,47 @@ async def test_media_delete_refused_when_set_as_avatar(
         async with AsyncSessionLocal() as s:
             await s.execute(update(SiteMeta).where(SiteMeta.id == 1).values(avatar_id=None))
             await s.commit()
+
+
+# ── bulk delete ─────────────────────────────────────────────────────
+
+
+async def test_media_bulk_delete_requires_auth(client, cleanup_media):
+    r = await client.post("/api/admin/media/bulk-delete", json={"ids": [1]})
+    assert r.status_code == 401
+
+
+async def test_media_bulk_delete_mixed(client, admin_token, cleanup_media, media_dir):
+    """Deletable rows go, referenced/missing ones are skipped with reasons."""
+    async with AsyncSessionLocal() as s:
+        m1 = await _seed_media(s, filename="a.png", storage_path="aa/a.png")
+        m2 = await _seed_media(s, filename="b.png", storage_path="aa/b.png")
+        m_ref = await _seed_media(s, filename="c.png", storage_path="aa/c.png")
+        # Reference m_ref from a post body so the guard kicks in.
+        tag = (await s.execute(select(Tag).limit(1))).scalar_one()
+        s.add(Post(
+            id="bulk-media-ref", n="983", title="ref", subtitle=None,
+            tag_id=tag.id, date=_date(2026, 4, 25), read="1 min", lang="en",
+            summary=None, tldr=None,
+            body_md=f"![c](/media/aa/c.png)",
+            body_json=[], word_count=1, status="draft",
+        ))
+        await s.commit()
+
+    r = await client.post(
+        "/api/admin/media/bulk-delete",
+        json={"ids": [m1, m2, m_ref, 99999]},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert sorted(body["deleted"]) == sorted([m1, m2])
+    reasons = {it["id"]: it["reason"] for it in body["skipped"]}
+    assert reasons[m_ref] == "referenced"
+    assert reasons[99999] == "not_found"
+
+    async with AsyncSessionLocal() as s:
+        left = (await s.execute(select(Media.id))).scalars().all()
+        assert set(left) == {m_ref}
+        await s.execute(delete(Post).where(Post.id == "bulk-media-ref"))
+        await s.commit()

@@ -5,14 +5,20 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete as sa_delete, func, or_, select, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_session
 from app.deps import current_admin, require_scope
 from app.models import Account, Post, Tag
-from app.schemas.post import PostDetail, PostList, PostSummary
+from app.schemas.post import (
+    AdminPostBulkRequest,
+    AdminPostBulkResponse,
+    PostDetail,
+    PostList,
+    PostSummary,
+)
 from app.services import likes
 from app.services.event_log import write_event
 from app.services.post_ingest import IngestError, parse_or_infer_frontmatter, upsert_post
@@ -193,6 +199,45 @@ async def patch_post(
     await s.flush()
     post = (await s.execute(select(Post).join(Tag).where(Post.id == post_id))).scalar_one()
     return await _detail(s, post)
+
+
+@router.post(
+    "/posts/bulk",
+    response_model=AdminPostBulkResponse,
+    dependencies=[Depends(require_scope("write"))],
+)
+async def bulk_posts(
+    req: AdminPostBulkRequest,
+    admin: Account = Depends(current_admin),
+    s: AsyncSession = Depends(get_session),
+) -> AdminPostBulkResponse:
+    if req.action == "delete":
+        rows = (
+            await s.execute(select(Post.id).where(Post.id.in_(req.ids)))
+        ).scalars().all()
+        await s.execute(sa_delete(Post).where(Post.id.in_(rows)))
+        affected = len(rows)
+        await write_event(
+            s, type="post.bulk_deleted", actor=admin.email,
+            meta={"ids": rows, "affected": affected},
+        )
+    else:
+        status = "published" if req.action == "publish" else "draft"
+        values: dict = {"status": status}
+        if req.action == "publish":
+            # Publishing overrides a pending schedule — the row would
+            # otherwise flip back on the next scheduler tick.
+            values["scheduled_at"] = None
+        result = await s.execute(
+            sa_update(Post).where(Post.id.in_(req.ids)).values(**values)
+        )
+        affected = int(result.rowcount or 0)
+        await write_event(
+            s, type="post.bulk_status", actor=admin.email,
+            meta={"ids": req.ids, "to_status": status, "affected": affected},
+        )
+    await s.commit()
+    return AdminPostBulkResponse(affected=affected, action=req.action)
 
 
 @router.delete("/posts/{post_id}", status_code=204, dependencies=[Depends(require_scope("write"))])

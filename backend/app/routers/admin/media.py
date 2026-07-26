@@ -6,6 +6,9 @@ from app.db import AsyncSessionLocal, get_session
 from app.deps import current_admin, require_scope
 from app.models import Account, Media
 from app.schemas.media import (
+    MediaBulkDeleteRequest,
+    MediaBulkDeleteResponse,
+    MediaBulkSkipped,
     MediaItem,
     MediaPatch,
     MediaReferences,
@@ -123,6 +126,50 @@ async def delete_media(
         await media_storage.delete(storage_path)
 
     return Response(status_code=204)
+
+
+@router.post(
+    "/media/bulk-delete",
+    response_model=MediaBulkDeleteResponse,
+    dependencies=[Depends(require_scope("write"))],
+)
+async def bulk_delete_media(
+    req: MediaBulkDeleteRequest,
+    _admin: Account = Depends(current_admin),
+    s: AsyncSession = Depends(get_session),
+) -> MediaBulkDeleteResponse:
+    deleted: list[int] = []
+    skipped: list[MediaBulkSkipped] = []
+    unlink_paths: list[str] = []
+
+    for media_id in req.ids:
+        refs = await media_svc.references(s, media_id=media_id)
+        if refs["posts"] or refs["avatar"]:
+            skipped.append(MediaBulkSkipped(id=media_id, reason="referenced"))
+            continue
+        was_deleted, storage_path, filename = await media_svc.delete_one(
+            s, media_id=media_id
+        )
+        if not was_deleted:
+            skipped.append(MediaBulkSkipped(id=media_id, reason="not_found"))
+            continue
+        deleted.append(media_id)
+        if storage_path is not None:
+            unlink_paths.append(storage_path)
+        await write_event(
+            s, type="media.deleted", actor=_admin.email,
+            target=str(media_id),
+            meta={"id": media_id, "filename": filename, "storage_path": storage_path, "bulk": True},
+        )
+
+    await s.commit()
+
+    # Unlink AFTER commit — same crash-safety rule as single delete: an
+    # orphan file is cleanable, a DB row pointing at a missing file is not.
+    for path in unlink_paths:
+        await media_storage.delete(path)
+
+    return MediaBulkDeleteResponse(deleted=deleted, skipped=skipped)
 
 
 @router.post(

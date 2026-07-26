@@ -1,7 +1,7 @@
 from datetime import date as date_t, datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class PostSummary(BaseModel):
@@ -45,3 +45,13 @@ class PostList(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class AdminPostBulkRequest(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=200)
+    action: Literal["publish", "draft", "delete"]
+
+
+class AdminPostBulkResponse(BaseModel):
+    affected: int
+    action: str
