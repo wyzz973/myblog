@@ -209,7 +209,10 @@ class PetConfig(_Strict):
             "reading_assist": 30,
             "code_assist": 40,
             "recommend_next": 20,
-            "pet_care": 0,
+            # 0 means "mode disabled" (see pet_usage.check_mode_daily_limit) —
+            # a deliberate owner choice, never a default. pet_care is the
+            # settings-panel「pet」button; shipping it at 0 muted that button.
+            "pet_care": 30,
         },
         max_length=20,
     )

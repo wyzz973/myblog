@@ -59,6 +59,39 @@ const PET_ART_H = 112;
 // onPointerUp 里松手位置越过 innerWidth - 这个值就贴边收成 mini。
 const MINI_SNAP_INSET = 160;
 
+// 低频轮询的主时钟：打哈欠/入睡（800ms）、闲聊独白（1200ms）、主动提示
+// （PROACTIVE_CHECK_MS）原来是三个各自的 interval，现在合并成一个 400ms 的
+// 时钟按倍数分发，常驻定时器从三个降到一个。
+const MASTER_TICK_MS = 400;
+const IDLE_TICK_EVERY = 2;                                        // 800ms
+const SLOW_TICK_EVERY = PROACTIVE_CHECK_MS / MASTER_TICK_MS;      // 1200ms
+
+// 注视方向的节流窗口：全局 mousemove 每帧都算一次 gaze 太浪费，80ms 一次
+// 对眼神跟随来说已经看不出差别。
+const GAZE_THROTTLE_MS = 80;
+
+// Safari 隐私模式、禁用 cookie 或 iframe 沙箱里访问 localStorage 会直接抛
+// 异常（不是返回 null），整个组件的读写都得走这三个包装，别再裸调用。
+function lsGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function lsSet(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch { /* 存不进去就当没这回事，功能降级但不崩 */ }
+}
+
+function lsRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch { /* 同上 */ }
+}
+
 // 把任意坐标夹回视口内，初始落点、拖拽和窗口 resize 共用同一套边界。
 function clampPos({ x, y }) {
   return {
@@ -106,13 +139,7 @@ export default function AsciiPet({ hint = null }) {
   // visitors can't reroll by clearing localStorage. localStorage is only
   // a fast-paint cache; on mount we fetch /api/pet/config and trust the
   // server's `assigned_species` as the source of truth.
-  const [bodyKey, setBodyKey] = useState(() => {
-    try {
-      const saved = localStorage.getItem('pet.body');
-      if (saved) return saved;
-    } catch { /* ignore */ }
-    return 'cat';  // placeholder; replaced on first /api/pet/config response
-  });
+  const [bodyKey, setBodyKey] = useState(() => lsGet('pet.body') || 'cat');  // placeholder; replaced on first /api/pet/config response
   const [petEnabled, setPetEnabled] = useState(true);
   const [celebrate, setCelebrate] = useState(null);  // species key when celebrating
   useEffect(() => {
@@ -126,16 +153,14 @@ export default function AsciiPet({ hint = null }) {
         if (!SPECIES[k]) return;
         if (k !== bodyKey) {
           setBodyKey(k);
-          try { localStorage.setItem('pet.body', k); } catch { /* ignore */ }
+          lsSet('pet.body', k);
         }
         // First time this visitor sees this specific legendary buddy → celebrate.
         if (SPECIES[k].rarity === 'legendary') {
           const seenKey = `pet.celebrated.${k}`;
-          let seen = false;
-          try { seen = localStorage.getItem(seenKey) === '1'; } catch { /* ignore */ }
-          if (!seen) {
+          if (lsGet(seenKey) !== '1') {
             setCelebrate(k);
-            try { localStorage.setItem(seenKey, '1'); } catch { /* ignore */ }
+            lsSet(seenKey, '1');
             setTimeout(() => alive && setCelebrate(null), 1100);
           }
         }
@@ -150,7 +175,7 @@ export default function AsciiPet({ hint = null }) {
   const [speech, setSpeech] = useState(null);
   const [pos, setPos] = useState(() => {
     // 用户拖过的位置优先 —— 只有没有记忆时才用默认落点。
-    const saved = localStorage.getItem('pet.pos');
+    const saved = lsGet('pet.pos');
     if (saved) {
       try {
         return clampPos(JSON.parse(saved));
@@ -160,7 +185,7 @@ export default function AsciiPet({ hint = null }) {
   });
   const posRef = useRef(pos);
   const [mini, setMini] = useState(() => {
-    const saved = localStorage.getItem('pet.mini');
+    const saved = lsGet('pet.mini');
     if (saved != null) return saved === '1';
     return window.innerWidth <= 720;
   });
@@ -187,7 +212,9 @@ export default function AsciiPet({ hint = null }) {
   const longPressFired = useRef(false);
   const suppressClickOnce = useRef(false);
   const tempStateUntil = useRef(0);
-  const quietUntil = useRef(Number(localStorage.getItem('pet.quietUntil') || 0));
+  const lastGazeAt = useRef(0);
+  const gazeRef = useRef({ x: 0, y: 0 });
+  const quietUntil = useRef(Number(lsGet('pet.quietUntil') || 0));
   const proactiveSeen = useRef(new Set());
   const proactiveCount = useRef(0);
 
@@ -252,22 +279,6 @@ export default function AsciiPet({ hint = null }) {
     };
   }, [profileOpen]);
 
-  // Idle timeout → yawn → sleep
-  useEffect(() => {
-    const tick = setInterval(() => {
-      if (dragging.current || mini) return;
-      if (tempStateUntil.current > Date.now()) return;
-      const elapsed = Date.now() - lastActivity.current;
-      if (elapsed > 60000 && state !== 'sleeping' && state !== 'yawning') {
-        setState('yawning');
-        setTimeout(() => setState('sleeping'), 1800);
-      } else if (elapsed > 2500 && state !== 'idle' && state !== 'sleeping' && state !== 'yawning' && tempStateUntil.current < Date.now()) {
-        setState('idle');
-      }
-    }, 800);
-    return () => clearInterval(tick);
-  }, [state, mini]);
-
   // Frame animation
   useEffect(() => {
     const speed = state === 'typing' ? 180
@@ -281,6 +292,7 @@ export default function AsciiPet({ hint = null }) {
   // Eye tracking + startle on mouse move
   useEffect(() => {
     const onMove = (e) => {
+      // 标记活跃和惊醒都不能节流 —— 它们决定「醒着没」，晚一帧都不对。
       markActivity();
       if (state === 'sleeping' || state === 'yawning') {
         setState('startled');
@@ -289,14 +301,22 @@ export default function AsciiPet({ hint = null }) {
           if (tempStateUntil.current <= Date.now()) setState('idle');
         }, 900);
       }
-      if (petRef.current) {
-        const r = petRef.current.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / 300));
-        const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / 300));
-        setGaze({ x: dx, y: dy });
-      }
+      // 往下是纯视觉的注视方向：节流 + 值没变就不 setState，
+      // 免得鼠标一动整棵宠物子树跟着每帧重渲染。
+      const now = Date.now();
+      if (now - lastGazeAt.current < GAZE_THROTTLE_MS) return;
+      lastGazeAt.current = now;
+      if (!petRef.current) return;
+      const r = petRef.current.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      // 量化到两位小数：眼神档位和影子宽度都看不出这点差别，
+      // 但能把「几乎每次都变」压成「大多数时候没变」。
+      const dx = Math.round(Math.max(-1, Math.min(1, (e.clientX - cx) / 300)) * 100) / 100;
+      const dy = Math.round(Math.max(-1, Math.min(1, (e.clientY - cy) / 300)) * 100) / 100;
+      if (dx === gazeRef.current.x && dy === gazeRef.current.y) return;
+      gazeRef.current = { x: dx, y: dy };
+      setGaze(gazeRef.current);
     };
     window.addEventListener('mousemove', onMove);
     return () => window.removeEventListener('mousemove', onMove);
@@ -360,14 +380,14 @@ export default function AsciiPet({ hint = null }) {
     const latestPos = posRef.current;
     if (latestPos.x > window.innerWidth - MINI_SNAP_INSET) {
       setMini(true);
-      localStorage.setItem('pet.mini', '1');
+      lsSet('pet.mini', '1');
       const next = { x: window.innerWidth - 60, y: latestPos.y };
       posRef.current = next;
       setPos(next);
     } else {
       setMini(false);
-      localStorage.setItem('pet.mini', '0');
-      localStorage.setItem('pet.pos', JSON.stringify(latestPos));
+      lsSet('pet.mini', '0');
+      lsSet('pet.pos', JSON.stringify(latestPos));
     }
     if (!dragMoved.current && !suppressClickOnce.current) handleClick();
     suppressClickOnce.current = false;
@@ -385,8 +405,8 @@ export default function AsciiPet({ hint = null }) {
       posRef.current = next;
       setPos(next);
       setMini(false);
-      localStorage.setItem('pet.mini', '0');
-      localStorage.setItem('pet.pos', JSON.stringify(next));
+      lsSet('pet.mini', '0');
+      lsSet('pet.pos', JSON.stringify(next));
       return;
     }
     clickCount.current += 1;
@@ -411,7 +431,14 @@ export default function AsciiPet({ hint = null }) {
   };
 
   const streamAbort = useRef(null);
-  const summoning = useRef(false);
+  // 双轨：ref 负责防重入（同一个事件循环里就要挡住第二次召唤，等不到重渲染），
+  // state 负责让输入框和发送键的禁用态真的画出来。
+  const summoningRef = useRef(false);
+  const [summoning, setSummoning] = useState(false);
+  const setSummoningBoth = (v) => {
+    summoningRef.current = v;
+    setSummoning(v);
+  };
   const nextIdleMonologueAt = useRef(Date.now() + IDLE_MONOLOGUE_MS);
 
   const markActivity = () => {
@@ -440,8 +467,8 @@ export default function AsciiPet({ hint = null }) {
   };
 
   const summonSpeech = async (payloadOverride = null) => {
-    if (summoning.current) return;
-    summoning.current = true;
+    if (summoningRef.current) return;
+    setSummoningBoth(true);
     clearTimeout(speechTimer.current);
     if (streamAbort.current) streamAbort.current.abort();
     streamAbort.current = new AbortController();
@@ -490,7 +517,12 @@ export default function AsciiPet({ hint = null }) {
             const txt = (evt.text || '').trim();
             accumulated = txt;
             setSpeech({ text: txt, full: txt, typing: false });
-            if (evt.type === 'rate_limited') setState('error');
+            if (evt.type === 'rate_limited') {
+              // 限流是要让人看清的错误态，不设 tempStateUntil 的话 2.5s 后
+              // 就被 idle tick 抹回去了，用户根本没看见。
+              setState('error');
+              tempStateUntil.current = Date.now() + 8000;
+            }
           } else if (evt.type === 'error') {
             terminal = 'error';
           }
@@ -515,7 +547,7 @@ export default function AsciiPet({ hint = null }) {
     clearTimeout(speechTimer.current);
     speechTimer.current = setTimeout(() => setSpeech(null), 9000);
     nextIdleMonologueAt.current = Date.now() + idleCooldown();
-    summoning.current = false;
+    setSummoningBoth(false);
   };
 
   const submitChat = (mode = null, message = chatText, intent = null) => {
@@ -541,32 +573,56 @@ export default function AsciiPet({ hint = null }) {
   const setQuietMode = () => {
     const until = Date.now() + QUIET_MODE_MS;
     quietUntil.current = until;
-    try { localStorage.setItem('pet.quietUntil', String(until)); } catch { /* ignore */ }
+    lsSet('pet.quietUntil', until);
     setProactivePrompt(null);
     setSpeech({ text: '安静 30 分钟。', full: '安静 30 分钟。', typing: false });
     clearTimeout(speechTimer.current);
     speechTimer.current = setTimeout(() => setSpeech(null), 5000);
   };
 
+  // ── 主时钟 ──
+  // 打哈欠/入睡（800ms）、闲聊独白（原 1000ms，取整到 1200ms 的格子上）、
+  // 主动提示（1200ms）三路轮询合成一个 400ms 的 interval。所有的触发条件本来
+  // 就是拿绝对时间戳比的（lastActivity / nextIdleMonologueAt / quietUntil），
+  // 采样点挪到 400ms 的整数倍上不改变任何一条规则，只是最多晚 200ms 发现。
+  //
+  // tick 的实现每次渲染刷新一遍放进 ref，interval 本身只建一次：原来那三个
+  // effect 的依赖数组里有 state / speech / panelOpen…，state 一变就要销毁重建
+  // 定时器，还会把轮询相位一起重置（proactive 那路因此可能永远等不到下一拍）。
+  const tickRef = useRef(null);
   useEffect(() => {
-    if (!petEnabled || hidden || panelOpen || profileOpen || mini) return undefined;
-    const id = setInterval(() => {
+    tickRef.current = (n) => {
       const now = Date.now();
-      if (summoning.current || speech) return;
-      if (dragging.current || tempStateUntil.current > now) return;
-      if (now - lastActivity.current < idleDelay()) return;
-      if (now < nextIdleMonologueAt.current) return;
-      nextIdleMonologueAt.current = now + idleCooldown();
-      summonSpeech({ mode: 'idle_monologue' });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [petEnabled, hidden, panelOpen, profileOpen, mini, speech, bodyKey]);
 
-  useEffect(() => {
-    if (!petEnabled || hidden || panelOpen || profileOpen || mini || chatOpen) return undefined;
-    const id = setInterval(() => {
-      if (Date.now() < quietUntil.current) return;
-      if (summoning.current || speech || proactivePrompt) return;
+      // 800ms：闲置 → 打哈欠 → 睡着；临时态到期后回落 idle。
+      if (n % IDLE_TICK_EVERY === 0
+        && !dragging.current && !mini && tempStateUntil.current <= now) {
+        const elapsed = now - lastActivity.current;
+        if (elapsed > 60000 && state !== 'sleeping' && state !== 'yawning') {
+          setState('yawning');
+          setTimeout(() => setState('sleeping'), 1800);
+        } else if (elapsed > 2500 && state !== 'idle' && state !== 'sleeping' && state !== 'yawning') {
+          setState('idle');
+        }
+      }
+
+      if (n % SLOW_TICK_EVERY !== 0) return;
+
+      // 1200ms：安静太久了自己念叨一句。
+      if (petEnabled && !hidden && !panelOpen && !profileOpen && !mini
+        && !summoningRef.current && !speech
+        && !dragging.current && tempStateUntil.current <= now
+        && now - lastActivity.current >= idleDelay()
+        && now >= nextIdleMonologueAt.current) {
+        nextIdleMonologueAt.current = now + idleCooldown();
+        summonSpeech({ mode: 'idle_monologue' });
+        return;  // 这一拍已经开口了，主动提示让到下一拍
+      }
+
+      // PROACTIVE_CHECK_MS：看读者卡在哪儿，够条件就冒一个可点的提议。
+      if (!petEnabled || hidden || panelOpen || profileOpen || mini || chatOpen) return;
+      if (now < quietUntil.current) return;
+      if (summoningRef.current || speech || proactivePrompt) return;
       if (proactiveCount.current >= 4) return;
       const scene = getScene();
       if (scene.page_type !== 'post') return;
@@ -602,9 +658,17 @@ export default function AsciiPet({ hint = null }) {
           });
         }
       }
-    }, PROACTIVE_CHECK_MS);
+    };
+  });
+
+  useEffect(() => {
+    let n = 0;
+    const id = setInterval(() => {
+      n += 1;
+      tickRef.current?.(n);
+    }, MASTER_TICK_MS);
     return () => clearInterval(id);
-  }, [petEnabled, hidden, panelOpen, profileOpen, mini, chatOpen, speech, proactivePrompt, bodyKey]);
+  }, []);
 
   // Public API: trigger states from blog events
   useEffect(() => {
@@ -758,9 +822,9 @@ export default function AsciiPet({ hint = null }) {
               }
             }}
             placeholder="ask..."
-            disabled={summoning.current}
+            disabled={summoning}
           />
-          <button type="submit" disabled={summoning.current} title="send to pet">↵</button>
+          <button type="submit" disabled={summoning} title="send to pet">↵</button>
           <button
             type="button"
             onClick={() => {
@@ -991,7 +1055,7 @@ export default function AsciiPet({ hint = null }) {
 
           <div className="pet-panel-row" style={{ display: 'flex', gap: 4 }}>
             <button
-              onClick={() => { setMini(true); localStorage.setItem('pet.mini', '1'); setPanelOpen(false); }}
+              onClick={() => { setMini(true); lsSet('pet.mini', '1'); setPanelOpen(false); }}
               style={{
                 flex: 1, fontSize: 10, padding: '6px 8px', border: '1px solid var(--line)',
                 borderRadius: 3, background: 'var(--bg-3)', color: 'var(--fg-3)', cursor: 'pointer',
@@ -1012,8 +1076,8 @@ export default function AsciiPet({ hint = null }) {
             onClick={async () => {
               try {
                 await fetch('/api/pet/forget', { method: 'POST' });
-                localStorage.removeItem('pet.pos');
-                localStorage.removeItem('pet.quietUntil');
+                lsRemove('pet.pos');
+                lsRemove('pet.quietUntil');
                 setSpeech({ text: '记忆已清。', full: '记忆已清。', typing: false });
               } catch {
                 setSpeech({ text: '清理失败。', full: '清理失败。', typing: false });

@@ -21,7 +21,8 @@ async def chat(
     base_url: str,
     model: str,
     system: str,
-    user: str,
+    user: str | None = None,
+    messages: list[dict] | None = None,
     max_tokens: int = 80,
     temperature: float = 0.9,
     extra_body: dict[str, Any] | None = None,
@@ -30,17 +31,25 @@ async def chat(
 ) -> str:
     """Call POST {base_url}/chat/completions and return the first choice's text.
 
+    Pass either `messages` (preferred, full conversation list of {role, content})
+    or legacy `user` (single-turn string). At least one is required — same
+    contract as chat_stream.
+
     `extra_body` keys are merged into the request body after the standard fields,
     allowing callers to inject provider-specific parameters (e.g. thinking mode).
     `transport` parameter is for tests (httpx.MockTransport).
     """
+    if messages is None:
+        if user is None:
+            raise ValueError("chat requires either `messages` or `user`")
+        messages = [{"role": "user", "content": user}]
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     body: dict[str, Any] = {
         "model": model,
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": user},
+            *messages,
         ],
         "max_tokens": max_tokens,
         "temperature": temperature,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { act } from 'react';
 import AsciiPet, { IDLE_MONOLOGUE_MS } from './AsciiPet.jsx';
@@ -23,6 +23,57 @@ const CAT_FIXTURE = {
   behavior: {}, stats: { debugging: 62, patience: 64, chaos: 30, wisdom: 38, snark: 44 },
   visible: true, sort_order: 0,
 };
+
+// jsdom 的 PointerEvent 不带 movementX/movementY，而组件正是靠它区分
+// 「按住不放」和「真的拖了一段」，所以得手工补上。
+function dragPet(pet, { from, to, pointerId = 1 }) {
+  fireEvent.pointerDown(pet, { pointerId, clientX: from.x, clientY: from.y });
+  const move = createEvent.pointerMove(pet, { pointerId, clientX: to.x, clientY: to.y });
+  Object.defineProperty(move, 'movementX', { value: to.x - from.x });
+  Object.defineProperty(move, 'movementY', { value: to.y - from.y });
+  fireEvent(pet, move);
+  fireEvent.pointerUp(pet, { pointerId, clientX: to.x, clientY: to.y });
+}
+
+function tapPet(pet, pointerId = 1) {
+  fireEvent.pointerDown(pet, { pointerId, clientX: 10, clientY: 10 });
+  fireEvent.pointerUp(pet, { pointerId, clientX: 10, clientY: 10 });
+}
+
+function configResponse(overrides = {}) {
+  return {
+    ok: true,
+    json: async () => ({
+      enabled: true,
+      assigned_species: 'cat',
+      species: 'cat',
+      hat: 'none',
+      tint: '#7aa7ff',
+      visitor_can_change: false,
+      ...overrides,
+    }),
+  };
+}
+
+// 把若干 SSE 事件包成一个可读流响应；readOverride 用来模拟慢流。
+function sseResponse(payloads, readOverride = null) {
+  const read = vi.fn();
+  if (readOverride) read.mockImplementationOnce(readOverride);
+  for (const p of payloads) {
+    read.mockResolvedValueOnce({
+      value: new TextEncoder().encode(`data: ${JSON.stringify(p)}\n\n`),
+      done: false,
+    });
+  }
+  read.mockResolvedValue({ value: undefined, done: true });
+  return { ok: true, body: { getReader: () => ({ read }) } };
+}
+
+// 假定时器下 await 只推进一个微任务，fetch→json→getReader→read 这条链
+// 需要连推几拍才走得完。
+async function flush(n = 6) {
+  for (let i = 0; i < n; i += 1) await Promise.resolve();
+}
 
 describe('AsciiPet', () => {
   let store;
@@ -345,6 +396,220 @@ describe('AsciiPet', () => {
 
       window.innerWidth = 1024;
       window.innerHeight = 768;
+    });
+  });
+
+  describe('拖拽与点击', () => {
+    it('拖拽结束后把落点写进 localStorage', async () => {
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      vi.useFakeTimers();
+      const pet = document.querySelector('.clawd-pet');
+      dragPet(pet, { from: { x: 0, y: 0 }, to: { x: 300, y: 200 } });
+
+      expect(pet.style.left).toBe('300px');
+      expect(pet.style.top).toBe('200px');
+      expect(JSON.parse(store.get('pet.pos'))).toEqual({ x: 300, y: 200 });
+      expect(store.get('pet.mini')).toBe('0');
+
+      // 拖过一段就不算单击，别在松手后顺手召唤一句。
+      await act(async () => { vi.advanceTimersByTime(300); await flush(); });
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      vi.useRealTimers();
+    });
+
+    it('拖到右缘松手就收成 mini 并贴边', async () => {
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      const pet = document.querySelector('.clawd-pet');
+      // 1024 - MINI_SNAP_INSET(160) = 864，越过这条线才算贴边。
+      dragPet(pet, { from: { x: 0, y: 0 }, to: { x: 900, y: 200 } });
+
+      expect(pet.className).toContain('mini');
+      expect(store.get('pet.mini')).toBe('1');
+      expect(pet.style.left).toBe(`${window.innerWidth - 60}px`);
+      // 贴边不该覆盖用户上一次的落点记忆。
+      expect(store.get('pet.pos')).toBeUndefined();
+    });
+
+    it('mini 状态下单击弹回屏内展开', async () => {
+      store.set('pet.mini', '1');
+      store.set('pet.pos', JSON.stringify({ x: 100, y: 100 }));
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      const pet = document.querySelector('.clawd-pet');
+      expect(pet.className).toContain('mini');
+
+      tapPet(pet);
+
+      expect(pet.className).not.toContain('mini');
+      expect(store.get('pet.mini')).toBe('0');
+      // 1024 - PET_ART_W(128) - 24 - MINI_SNAP_INSET/2(80)
+      expect(pet.style.left).toBe('792px');
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('双击给出 poke 反馈并召唤一次', async () => {
+      vi.useFakeTimers();
+      fetch.mockResolvedValueOnce(configResponse());
+      fetch.mockResolvedValueOnce(sseResponse([{ type: 'fallback', text: 'poked' }]));
+
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+
+      const pet = document.querySelector('.clawd-pet');
+      tapPet(pet, 1);
+      tapPet(pet, 2);
+      // 260ms 是双击的判定窗口，到点才结算。
+      await act(async () => { vi.advanceTimersByTime(260); await flush(); });
+
+      expect(document.querySelector('.clawd-pet').className).toContain('poke');
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch.mock.calls[1][0]).toBe('/api/pet/summon/stream');
+
+      await act(async () => { vi.advanceTimersByTime(400); await flush(); });
+      expect(document.querySelector('.clawd-pet').className).not.toContain('poke');
+
+      vi.useRealTimers();
+    });
+
+    it('长按满 650ms 才弹档案卡，600ms 时还没弹', async () => {
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      vi.useFakeTimers();
+      const pet = document.querySelector('.clawd-pet');
+      fireEvent.pointerDown(pet, { pointerId: 1, clientX: 60, clientY: 60 });
+
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(screen.queryByRole('dialog', { name: /cat profile/i })).not.toBeInTheDocument();
+
+      act(() => { vi.advanceTimersByTime(60); });
+      expect(screen.getByRole('dialog', { name: /cat profile/i })).toBeInTheDocument();
+
+      fireEvent.pointerUp(pet, { pointerId: 1, clientX: 60, clientY: 60 });
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      vi.useRealTimers();
+    });
+  });
+
+  describe('legendary 庆祝', () => {
+    it('第一次遇到 legendary 伙伴渲染庆祝层，再挂载就不庆祝了', async () => {
+      Object.assign(SPECIES, {
+        dragon: { ...CAT_FIXTURE, id: 'dragon', name: 'Dragon', rarity: 'legendary', color: '#f5b44c' },
+      });
+      fetch.mockResolvedValue(configResponse({ assigned_species: 'dragon', species: 'dragon' }));
+
+      const view = render(<AsciiPet />);
+      await waitFor(() => expect(document.querySelector('.legendary-celebrate')).toBeTruthy());
+
+      // 庆祝层走 portal 挂在 body 上，不在宠物容器里。
+      const celebrate = document.querySelector('.legendary-celebrate');
+      expect(celebrate.parentElement).toBe(document.body);
+      expect(celebrate.querySelector('.legendary-text')).toHaveTextContent('legendary');
+      expect(celebrate.querySelector('.legendary-sub')).toHaveTextContent('dragon');
+      expect(store.get('pet.celebrated.dragon')).toBe('1');
+
+      view.unmount();
+      expect(document.querySelector('.legendary-celebrate')).toBeFalsy();
+
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      await act(async () => { await flush(); });
+      expect(document.querySelector('.legendary-celebrate')).toBeFalsy();
+    });
+  });
+
+  describe('召唤中的禁用态与错误态', () => {
+    it('召唤期间聊天输入框和发送键禁用，召唤一结束立刻解禁', async () => {
+      vi.useFakeTimers();
+      fetch.mockResolvedValueOnce(configResponse());
+      // 一条能手动放行的流：卡住 → 检查禁用 → 放行 → 检查解禁。
+      let releaseStream;
+      const gate = new Promise((resolve) => { releaseStream = resolve; });
+      const read = vi.fn()
+        .mockImplementationOnce(() => gate.then(() => ({
+          value: new TextEncoder().encode('data: {"type":"fallback","text":"来了"}\n\n'),
+          done: false,
+        })))
+        .mockResolvedValue({ value: undefined, done: true });
+      fetch.mockResolvedValueOnce({ ok: true, body: { getReader: () => ({ read }) } });
+
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+
+      tapPet(document.querySelector('.clawd-pet'));
+      await act(async () => { vi.advanceTimersByTime(300); await flush(); });
+      expect(fetch).toHaveBeenCalledTimes(2);
+
+      fireEvent.click(screen.getByTitle('chat with pet'));
+      expect(screen.getByLabelText('message pet')).toBeDisabled();
+      expect(screen.getByTitle('send to pet')).toBeDisabled();
+
+      // 收尾只写 ref 不写 state 的话，这里会一直卡在禁用态，
+      // 直到 9 秒后气泡自己消失才顺带重渲染。
+      await act(async () => { releaseStream(); await flush(10); });
+      expect(screen.getByLabelText('message pet')).toBeEnabled();
+      expect(screen.getByTitle('send to pet')).toBeEnabled();
+
+      vi.useRealTimers();
+    });
+
+    it('限流的 error 态从收到那一刻起自己续命，不被 idle tick 抹掉', async () => {
+      vi.useFakeTimers();
+      fetch.mockResolvedValueOnce(configResponse());
+      // 流迟迟不回：11.5s 后才吐 rate_limited，此时召唤起手设的 12s
+      // 临时态窗口只剩 500ms，全靠 rate_limited 自己重设才留得住。
+      fetch.mockResolvedValueOnce(sseResponse(
+        [{ type: 'rate_limited', text: '喘口气。' }],
+        () => new Promise((resolve) => {
+          setTimeout(() => resolve({ value: undefined, done: false }), 11500);
+        }),
+      ));
+
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+
+      fireEvent.click(screen.getByTitle('chat with pet'));
+      const input = screen.getByLabelText('message pet');
+      fireEvent.change(input, { target: { value: '再说一句' } });
+      await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); await flush(); });
+
+      await act(async () => { vi.advanceTimersByTime(11500); await flush(); });
+      expect(document.querySelector('.clawd-pet').className).toContain('error');
+
+      // idle tick 的回落阈值是 2.5s，再走 4s 都该还在 error 上。
+      await act(async () => { vi.advanceTimersByTime(4000); await flush(); });
+      expect(document.querySelector('.clawd-pet').className).toContain('error');
+
+      vi.useRealTimers();
+    });
+  });
+
+  describe('localStorage 不可用', () => {
+    it('Safari 隐私模式下读写都抛异常，宠物照常渲染和拖拽', async () => {
+      const boom = () => { throw new Error('SecurityError: localStorage denied'); };
+      vi.stubGlobal('localStorage', {
+        getItem: vi.fn(boom),
+        setItem: vi.fn(boom),
+        removeItem: vi.fn(boom),
+        clear: vi.fn(boom),
+      });
+
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      const pet = document.querySelector('.clawd-pet');
+      expect(pet).toBeTruthy();
+
+      dragPet(pet, { from: { x: 0, y: 0 }, to: { x: 300, y: 200 } });
+      expect(pet.style.left).toBe('300px');
+      expect(pet.style.top).toBe('200px');
     });
   });
 });

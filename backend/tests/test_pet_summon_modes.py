@@ -89,7 +89,7 @@ async def test_free_chat_inferred_when_message_without_mode(client, captured_cal
     assert r.status_code == 200
     body = r.json()
     assert body["mode"] == "free_chat"
-    assert "这篇文章最关键的风险是什么" in captured_calls[0]["user"]
+    assert "这篇文章最关键的风险是什么" in captured_calls[0]["messages"][-1]["content"]
 
 
 async def test_short_follow_up_inferred_from_message(client, captured_calls, fake_post_id):

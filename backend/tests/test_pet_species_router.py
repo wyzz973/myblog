@@ -9,6 +9,7 @@ from sqlalchemy import delete, update
 
 from app.db import AsyncSessionLocal
 from app.models import PetSpecies, SiteMeta
+from app.services import pet_assignment
 
 
 EMAIL = "hi@wangyang.dev"
@@ -42,6 +43,10 @@ async def cleanup_t21c():
     async with AsyncSessionLocal() as s:
         await s.execute(delete(PetSpecies).where(PetSpecies.id.like("t21c-%")))
         await s.commit()
+    # These rows go in and out behind the admin API's back, so drop the
+    # assignment snapshot by hand — otherwise a later summon test could hand
+    # a visitor a t21c- species that no longer exists.
+    pet_assignment.invalidate_catalog()
 
 
 # ------------------------------- public list -------------------------------

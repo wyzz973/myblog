@@ -25,6 +25,7 @@ from app.db import get_session
 from app.deps import current_admin, require_scope
 from app.models import Account, PetSpecies, SiteMeta
 from app.schemas.pet_species import PetSpeciesIn, PetSpeciesOut, PetSpeciesPatch
+from app.services import pet_assignment
 from app.services.event_log import write_event
 
 
@@ -86,6 +87,7 @@ async def create_species(
         meta={"id": body.id, "name": body.name, "rarity": body.rarity},
     )
     await s.commit()
+    pet_assignment.invalidate_catalog()
     await s.refresh(row)
     return PetSpeciesOut.model_validate(row)
 
@@ -118,6 +120,7 @@ async def patch_species(
         meta={"id": species_id, "fields": sorted(changes.keys())},
     )
     await s.commit()
+    pet_assignment.invalidate_catalog()
     await s.refresh(row)
     return PetSpeciesOut.model_validate(row)
 
@@ -157,3 +160,4 @@ async def delete_species(
         meta={"id": species_id, "name": row.name, "rarity": row.rarity},
     )
     await s.commit()
+    pet_assignment.invalidate_catalog()

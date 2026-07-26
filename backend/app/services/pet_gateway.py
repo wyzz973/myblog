@@ -13,33 +13,65 @@ from app.services.pet_adapters import openai_compat
 log = structlog.get_logger(__name__)
 
 
+# Default model per provider, in one place so bumping a model version is a
+# one-line edit here rather than a hunt through the registry. Every entry is
+# overridable per-site: the admin 集成配置「模型(可选)」input lands in
+# Integration.extra_json["model"], which the router hands to us as
+# secrets[name]["model"] and resolve_model() prefers over these.
+# None = no sane default; the owner MUST supply one (doubao wants an
+# endpoint id, which is account-specific).
+DEFAULT_MODELS: dict[str, str | None] = {
+    "zhipu": "glm-4-flash",
+    "qwen": "qwen-turbo",
+    "doubao": None,
+    "anthropic": "claude-haiku-4-5-20251001",
+    "deepseek": "deepseek-v4-flash",
+}
+
 PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
     "zhipu": {
         "adapter": "openai_compat",
         "base_url": "https://open.bigmodel.cn/api/paas/v4",
-        "default_model": "glm-4-flash",
+        "default_model": DEFAULT_MODELS["zhipu"],
     },
     "qwen": {
         "adapter": "openai_compat",
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "default_model": "qwen-turbo",
+        "default_model": DEFAULT_MODELS["qwen"],
     },
     "doubao": {
         "adapter": "openai_compat",
         "base_url": "https://ark.cn-beijing.volces.com/api/v3",
-        "default_model": None,  # endpoint id required from extra_json
+        "default_model": DEFAULT_MODELS["doubao"],
     },
     "anthropic": {
         "adapter": "anthropic",
-        "default_model": "claude-haiku-4-5-20251001",
+        "default_model": DEFAULT_MODELS["anthropic"],
     },
     "deepseek": {
         "adapter": "openai_compat",
         "base_url": "https://api.deepseek.com",
-        "default_model": "deepseek-v4-flash",
+        "default_model": DEFAULT_MODELS["deepseek"],
         "extra_body": {"thinking": {"type": "disabled"}},  # short quips, no reasoning trace
     },
 }
+
+
+def default_model_for(name: str) -> str | None:
+    """The shipped default model for a provider, or None if it has no default."""
+    return DEFAULT_MODELS.get(name)
+
+
+def resolve_model(name: str, override: str | None) -> str:
+    """Model to call: the site's configured override wins over the default.
+
+    Raises if neither is available — better a logged provider failure that
+    falls through to the next provider than a request to a bogus model id.
+    """
+    model = (override or "").strip() or DEFAULT_MODELS.get(name)
+    if not model:
+        raise RuntimeError(f"{name}: no model configured (set extra_json.model)")
+    return model
 
 
 async def _call(
@@ -48,26 +80,24 @@ async def _call(
     api_key: str,
     model_override: str | None,
     system: str,
-    user: str,
+    messages: list[dict],
     timeout: float,  # noqa: ASYNC109 — adapter timeout, not asyncio
     max_tokens: int = 80,
     temperature: float = 0.9,
 ) -> str:
     cfg = PROVIDER_REGISTRY[name]
-    model = model_override or cfg["default_model"]
-    if model is None:
-        raise RuntimeError(f"{name}: no model configured (set extra_json.model)")
+    model = resolve_model(name, model_override)
     if cfg["adapter"] == "openai_compat":
         return await openai_compat.chat(
             api_key=api_key, base_url=cfg["base_url"], model=model,
-            system=system, user=user, timeout=timeout,
+            system=system, messages=messages, timeout=timeout,
             max_tokens=max_tokens, temperature=temperature,
             extra_body=cfg.get("extra_body"),
         )
     if cfg["adapter"] == "anthropic":
         return await anthropic_adapter.chat(
             api_key=api_key, model=model,
-            system=system, user=user, timeout=timeout,
+            system=system, messages=messages, timeout=timeout,
             max_tokens=max_tokens, temperature=temperature,
         )
     raise RuntimeError(f"{name}: unknown adapter {cfg['adapter']!r}")
@@ -78,7 +108,8 @@ async def summon(
     providers: list[str],
     secrets: dict[str, dict[str, Any]],  # name -> {key, model}
     system: str,
-    user: str,
+    user: str | None = None,
+    messages: list[dict] | None = None,
     fallback_lines: list[str],
     timeout_per_call: float = 5.0,
     max_tokens: int = 80,
@@ -86,9 +117,17 @@ async def summon(
 ) -> tuple[str, str]:
     """Try each provider in order. Return (text, source).
 
-    `secrets[name]` shape: {"key": str, "model": str | None}.
-    Providers without a secret entry are skipped.
+    `secrets[name]` shape: {"key": str, "model": str | None} — `model` is the
+    site's override, empty means DEFAULT_MODELS. Providers without a secret
+    entry are skipped.
+
+    Pass either `messages` (preferred, full conversation list) or legacy
+    `user` (single-turn string), same contract as summon_stream.
     """
+    if messages is None:
+        if user is None:
+            raise ValueError("summon requires either `messages` or `user`")
+        messages = [{"role": "user", "content": user}]
     for name in providers:
         if name not in PROVIDER_REGISTRY:
             log.warning("pet_gateway.unknown_provider", name=name)
@@ -103,7 +142,7 @@ async def summon(
                 api_key=sec["key"],
                 model_override=sec.get("model"),
                 system=system,
-                user=user,
+                messages=messages,
                 timeout=timeout_per_call,
                 max_tokens=max_tokens,
                 temperature=temperature,
@@ -127,9 +166,7 @@ async def _call_stream(
     temperature: float,
 ) -> AsyncIterator[str]:
     cfg = PROVIDER_REGISTRY[name]
-    model = model_override or cfg["default_model"]
-    if model is None:
-        raise RuntimeError(f"{name}: no model configured (set extra_json.model)")
+    model = resolve_model(name, model_override)
     if cfg["adapter"] == "openai_compat":
         async for chunk in openai_compat.chat_stream(
             api_key=api_key, base_url=cfg["base_url"], model=model,

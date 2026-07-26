@@ -10,6 +10,15 @@ from app.services import pet_archive
 
 CACHE_TTL_SECONDS = 20 * 60
 
+# Only modes whose answer is a function of the quoted text (not of who is
+# asking or what was said before) may be served from cache. Chatty modes
+# (greet/free_chat/follow_up/…) must stay per-visitor.
+CACHEABLE_MODES: frozenset[str] = frozenset({
+    "selection_explain",
+    "selection_qa",
+    "code_assist",
+})
+
 
 def _hash(text: str | None) -> str:
     return hashlib.sha256((text or "").encode()).hexdigest()[:16]
@@ -28,6 +37,10 @@ def cache_key(
         _hash(selection),
         _hash(message),
     ])
+
+
+def mode_cacheable(mode: str) -> bool:
+    return mode in CACHEABLE_MODES
 
 
 def cacheable(*, source: str, reply: str, selection: str | None, message: str | None) -> bool:
