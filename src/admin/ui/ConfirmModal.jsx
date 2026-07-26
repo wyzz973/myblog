@@ -36,6 +36,7 @@ export default function ConfirmModal({ state, onConfirm, onCancel }) {
       <div
         role="dialog"
         aria-modal="true"
+        className="a-modal-panel"
         style={panelStyle}
         onMouseDown={(e) => e.stopPropagation()}
       >

@@ -362,26 +362,43 @@ export default function PetSpeciesEditor() {
                     onToggle={(e) => toggleOpen(r.id, e.currentTarget.open)}
                     style={isDirty ? { borderColor: 'var(--acc)' } : undefined}
                   >
+                    {/* 列表行：左边是这只精灵本体（第 1 帧的 ASCII 缩略图，
+                        按物种色着色，等宽字体保留字符画的比例），右边是身份、
+                        稀有度与行内操作。行操作用 preventDefault 拦住 summary
+                        的默认展开，免得点「保存」顺带把面板收起来。 */}
                     <summary
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 10,
+                        gap: 12,
                         padding: '9px 18px',
                         cursor: 'pointer',
                       }}
                     >
-                      <span
+                      <pre
                         aria-hidden="true"
                         style={{
-                          width: 14, height: 14, borderRadius: 4, flex: 'none',
-                          background: r.color, border: '1px solid var(--line2)',
+                          margin: 0,
+                          flex: 'none',
+                          width: '7.5em',
+                          fontFamily: 'var(--mono)',
+                          fontSize: 8,
+                          lineHeight: 1.15,
+                          color: r.color,
+                          whiteSpace: 'pre',
+                          overflow: 'hidden',
                         }}
-                      />
-                      <code className="a-num" style={{ color: 'var(--acc)', flex: 'none' }}>
-                        {r.id}
-                      </code>
-                      <span style={{ flex: 'none' }}>{r.name}</span>
+                      >{renderFrameForPreview((r.frames || [])[0])}</pre>
+                      <span style={{ flex: 'none', display: 'grid', gap: 2 }}>
+                        <code className="a-num" style={{ color: 'var(--acc)', fontSize: 12 }}>
+                          {r.id}
+                        </code>
+                        <span style={{ fontSize: 13 }}>{r.name}</span>
+                      </span>
+                      <span className="a-pill neutral" style={{ flex: 'none' }}>
+                        <i style={{ background: RARITY_COLOR[r.rarity] }} />
+                        {RARITY_LABEL[r.rarity] || r.rarity}
+                      </span>
                       <span
                         className="a-muted"
                         style={{
@@ -400,6 +417,22 @@ export default function PetSpeciesEditor() {
                       {isDirty && (
                         <span className="a-pill draft" title="未保存的改动"><i />未保存</span>
                       )}
+                      <span style={{ flex: 'none', display: 'inline-flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="a-btn sm primary"
+                          data-testid={`species-save-${r.id}`}
+                          disabled={!isDirty || savingId === r.id}
+                          onClick={(e) => { e.preventDefault(); saveRow(r.id); }}
+                        >{savingId === r.id ? '保存中…' : '保存'}</button>
+                        <button
+                          type="button"
+                          className="a-btn sm danger"
+                          data-testid={`species-delete-${r.id}`}
+                          disabled={deletingId === r.id}
+                          onClick={(e) => { e.preventDefault(); removeRow(r.id); }}
+                        >{deletingId === r.id ? '删除中…' : '删除'}</button>
+                      </span>
                     </summary>
 
                     <div className="a-panel-body" style={{ borderTop: '1px solid var(--line)' }}>
@@ -511,21 +544,6 @@ export default function PetSpeciesEditor() {
                         >
                           {framesOpenId === r.id ? '收起帧' : `编辑帧 (${(d.frames || []).length})`}
                         </button>
-                        <span style={{ marginLeft: 'auto' }} />
-                        <button
-                          type="button"
-                          className="a-btn sm primary"
-                          data-testid={`species-save-${r.id}`}
-                          disabled={!isDirty || savingId === r.id}
-                          onClick={() => saveRow(r.id)}
-                        >{savingId === r.id ? '保存中…' : '保存'}</button>
-                        <button
-                          type="button"
-                          className="a-btn sm danger"
-                          data-testid={`species-delete-${r.id}`}
-                          disabled={deletingId === r.id}
-                          onClick={() => removeRow(r.id)}
-                        >{deletingId === r.id ? '删除中…' : '删除'}</button>
                       </div>
 
                       {framesOpenId === r.id && (

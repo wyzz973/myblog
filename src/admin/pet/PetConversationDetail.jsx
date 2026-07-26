@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { apiPet } from '../../api/pet.js';
+import { useSpecies } from '../../components/pet/species.js';
 import VisitorProfileSidebar from './VisitorProfileSidebar.jsx';
+import { SpeciesFace } from './PetConversations.jsx';
 import SectionHead from '../ui/SectionHead.jsx';
 import { useConfirm, useToast } from '../ui/UIProvider.jsx';
 import { fmtDateTime as isoDateTime } from '../dates.js';
@@ -17,6 +19,7 @@ export default function PetConversationDetail() {
   const [error, setError] = useState(null);
   const confirm = useConfirm();
   const toast = useToast();
+  const { species: catalogue } = useSpecies();
 
   async function loadPage(reset = false) {
     setLoading(true);
@@ -77,10 +80,11 @@ export default function PetConversationDetail() {
 
   return (
     <div>
+      {/* 哈希与物种在下方的画像摘要条里有更完整的呈现，题头只留一句人话。 */}
       <SectionHead
         title="对话详情"
         count={<>共 <span className="a-num">{items.length}</span> 条消息</>}
-        lead={`${visitorHash}${species ? ` · ${species}` : ''}`}
+        lead={species ? `物种 ${species} · 由旧到新` : '暂无消息'}
       />
 
       <div className="a-toolbar">
@@ -106,6 +110,14 @@ export default function PetConversationDetail() {
         >删除全部消息</button>
       </div>
 
+      <ProfileStrip
+        profile={profile}
+        visitorHash={visitorHash}
+        species={species}
+        catalogue={catalogue}
+        messageCount={items.length}
+      />
+
       <div
         style={{
           display: 'grid',
@@ -114,8 +126,10 @@ export default function PetConversationDetail() {
           alignItems: 'start',
         }}
       >
-        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {items.map((m) => <Message key={m.id} m={m} />)}
+        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {items.map((m, i) => (
+            <Message key={m.id} m={m} catalogue={catalogue} index={i} />
+          ))}
           {hasMore && (
             <div>
               <button
@@ -139,85 +153,180 @@ export default function PetConversationDetail() {
   );
 }
 
-// 单条消息：头部是元数据（时间/模式/来源），正文是访客提问 + 宠物回复。
-// 选中文本与 debug 面板保持 mono —— 那是原始数据，不是中文文案。
-function Message({ m }) {
+// 聊天记录上方的画像摘要条：读这页之前先知道「对面是谁」。
+// 详细字段仍归右侧 VisitorProfileSidebar，这里只留一眼能记住的几项。
+function ProfileStrip({ profile, visitorHash, species, catalogue, messageCount }) {
+  const tags = profile?.interest_tags || [];
+  return (
+    <div
+      className="a-panel"
+      data-testid="conv-profile-strip"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 16,
+        flexWrap: 'wrap',
+        padding: '12px 18px',
+        marginBottom: 16,
+      }}
+    >
+      <SpeciesFace speciesKey={profile?.species || species} catalogue={catalogue} />
+      <span style={{ minWidth: 0 }}>
+        <b className="a-num" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+          {visitorHash}
+        </b>
+        <span className="a-tag-chip">{profile?.species || species || 'unknown'}</span>
+      </span>
+      <span style={{ display: 'flex', gap: 18, marginLeft: 'auto', flexWrap: 'wrap' }}>
+        <StripStat label="本页消息" value={messageCount} />
+        <StripStat label="互动次数" value={profile?.interaction_count ?? '—'} />
+        <StripStat label="语言" value={profile?.preferred_language || profile?.locale || '—'} />
+      </span>
+      {tags.length > 0 && (
+        <span
+          style={{
+            display: 'flex',
+            gap: 6,
+            flexWrap: 'wrap',
+            flexBasis: '100%',
+            paddingTop: 10,
+            borderTop: '1px solid var(--line)',
+          }}
+        >
+          {tags.map((t) => <span key={t} className="a-tag-chip">#{t}</span>)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function StripStat({ label, value }) {
+  return (
+    <span style={{ display: 'block' }}>
+      <span style={{ display: 'block', fontSize: 11, color: 'var(--ink3)' }}>{label}</span>
+      <b className="a-num" style={{ fontSize: 14, fontWeight: 600 }}>{value}</b>
+    </span>
+  );
+}
+
+// 单条往返：访客说的话贴右（中性 bg2 气泡），宠物的回复贴左（acc-dim 气泡
+// 加物种小脸头像）。元数据（时间/token/缓存）降到气泡下方的小字，调试信息
+// 仍藏在 details 里 —— 原始 prompt 是数据，保持 mono。
+function Message({ m, catalogue, index }) {
   const meta = [];
   if (m.intent) meta.push(`意图 ${m.intent}`);
-  if (m.cache_hit) meta.push('命中缓存');
   if (m.fallback_level) meta.push(`降级 ${m.fallback_level}`);
-  if (m.estimated_total_tokens != null) meta.push(`tokens ${m.estimated_total_tokens}`);
   if (m.client_context?.read_progress != null) {
     meta.push(`阅读进度 ${m.client_context.read_progress}%`);
   }
   if (m.client_context?.active_heading) meta.push(`章节 ${m.client_context.active_heading}`);
 
+  const hasVisitorTurn = Boolean(m.selection || m.message);
+
   return (
-    <article className="a-panel">
-      <div className="a-panel-head">
-        <span className="a-num" style={{ color: 'var(--ink3)' }}>
-          {isoDateTime(m.created_at)}
+    <article
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        animation: 'a-fade-up 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) both',
+        animationDelay: `${Math.min(index, 10) * 0.04}s`,
+      }}
+    >
+      {hasVisitorTurn && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ maxWidth: '78%', minWidth: 0 }}>
+            {m.selection && (
+              <pre style={selectionPre}>{m.selection}</pre>
+            )}
+            {m.message && (
+              <div
+                style={{
+                  background: 'var(--bg2)',
+                  border: '1px solid var(--line)',
+                  borderRadius: '12px 12px 4px 12px',
+                  padding: '9px 13px',
+                  color: 'var(--ink)',
+                  lineHeight: 1.65,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              >{m.message}</div>
+            )}
+            <div style={{ ...metaLine, justifyContent: 'flex-end' }}>
+              <span className="a-num">{isoDateTime(m.created_at)}</span>
+              <span>访客</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+        <span style={{ flex: 'none', paddingTop: 6 }}>
+          <SpeciesFace speciesKey={m.species} catalogue={catalogue} title={m.species} />
         </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="a-pill neutral"><i />{m.mode}</span>
-          {m.post_id && <span className="a-num" style={{ color: 'var(--blue)' }}>/p/{m.post_id}</span>}
-          <span className="a-muted">{m.source}</span>
-        </span>
-      </div>
-      <div className="a-panel-body">
-        {m.selection && (
-          <pre
-            style={{
-              margin: '0 0 10px',
-              padding: '8px 10px',
-              background: 'var(--bg2)',
-              borderLeft: '2px solid var(--acc)',
-              borderRadius: 6,
-              fontFamily: 'var(--mono)',
-              color: 'var(--ink2)',
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              overflowX: 'auto',
-            }}
-          >{m.selection}</pre>
-        )}
-        {m.message && (
+        <div style={{ maxWidth: '78%', minWidth: 0 }}>
           <div
             style={{
-              display: 'flex',
-              gap: 10,
-              alignItems: 'baseline',
-              marginBottom: 10,
-              padding: '8px 10px',
-              background: 'var(--bg2)',
+              background: 'var(--acc-dim)',
               border: '1px solid var(--line)',
-              borderRadius: 8,
-              color: 'var(--ink2)',
+              borderRadius: '12px 12px 12px 4px',
+              padding: '9px 13px',
+              lineHeight: 1.65,
             }}
           >
-            <strong className="a-muted" style={{ flex: 'none' }}>访客</strong>
-            <span>{m.message}</span>
+            <div data-testid="reply-text" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+              {m.reply}
+            </div>
           </div>
-        )}
-        {meta.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-            {meta.map((t) => (
-              <span key={t} className="a-pill neutral"><i />{t}</span>
-            ))}
+
+          <div style={metaLine}>
+            {!hasVisitorTurn && <span className="a-num">{isoDateTime(m.created_at)}</span>}
+            <span className="a-tag-chip">{m.mode}</span>
+            {m.post_id && (
+              <span className="a-num" style={{ color: 'var(--blue)' }}>/p/{m.post_id}</span>
+            )}
+            {m.estimated_total_tokens != null && (
+              <span className="a-num">{m.estimated_total_tokens} tok</span>
+            )}
+            {m.cache_hit && <span style={{ color: 'var(--acc)' }}>缓存命中</span>}
+            <span>{m.source}</span>
+            {meta.map((t) => <span key={t}>{t}</span>)}
+            <details style={{ marginLeft: 'auto' }}>
+              <summary style={{ cursor: 'pointer', color: 'var(--ink3)' }}>调试信息</summary>
+              <pre style={debugPre}>{m.system_prompt}</pre>
+              <pre style={debugPre}>{JSON.stringify(m.prior_turns, null, 2)}</pre>
+            </details>
           </div>
-        )}
-        <div data-testid="reply-text" style={{ whiteSpace: 'pre-wrap' }}>
-          {m.reply}
         </div>
-        <details style={{ marginTop: 10 }}>
-          <summary className="a-muted" style={{ cursor: 'pointer' }}>调试信息</summary>
-          <pre style={debugPre}>{m.system_prompt}</pre>
-          <pre style={debugPre}>{JSON.stringify(m.prior_turns, null, 2)}</pre>
-        </details>
       </div>
     </article>
   );
 }
+
+const metaLine = {
+  display: 'flex',
+  alignItems: 'baseline',
+  flexWrap: 'wrap',
+  gap: 10,
+  marginTop: 5,
+  fontSize: 11,
+  color: 'var(--ink3)',
+};
+
+const selectionPre = {
+  margin: '0 0 6px',
+  padding: '8px 10px',
+  background: 'var(--bg2)',
+  borderRight: '2px solid var(--acc)',
+  borderRadius: 8,
+  fontFamily: 'var(--mono)',
+  fontSize: 12,
+  color: 'var(--ink2)',
+  whiteSpace: 'pre-wrap',
+  wordBreak: 'break-word',
+  overflowX: 'auto',
+};
 
 const debugPre = {
   margin: '8px 0 0',

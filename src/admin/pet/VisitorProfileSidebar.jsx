@@ -42,20 +42,25 @@ export default function VisitorProfileSidebar({ profile, visitorHash, onMutated 
   return (
     <aside className="a-panel" data-testid="visitor-profile-sidebar">
       <div className="a-panel-head"><b>访客档案</b></div>
-      <div className="a-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <Row k="访客哈希" v={profile.visitor_hash} mono />
-        <Row k="物种" v={profile.species} />
-        <Row k="语言环境" v={profile.locale || '—'} mono />
-        <Row k="偏好语言" v={profile.preferred_language || '—'} mono />
-        <Row k="互动次数" v={profile.interaction_count ?? 0} mono />
-        <Row k="最近出现" v={fmtAgo(profile.last_seen_at)} mono />
-        <Row k="最近互动" v={fmtAgo(profile.last_interaction_at)} mono />
+      <div className="a-panel-body">
+        <Section title="身份">
+          <Row k="访客哈希" v={profile.visitor_hash} mono />
+          <Row k="物种" v={profile.species} />
+          <Row k="语言环境" v={profile.locale || '—'} mono />
+          <Row k="偏好语言" v={profile.preferred_language || '—'} mono />
+        </Section>
+
+        <Section title="足迹">
+          <Row k="互动次数" v={profile.interaction_count ?? 0} mono />
+          <Row k="最近出现" v={fmtAgo(profile.last_seen_at)} mono />
+          <Row k="最近互动" v={fmtAgo(profile.last_interaction_at)} mono />
+        </Section>
 
         <Section title="兴趣标签">
           {profile.interest_tags && profile.interest_tags.length > 0 ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {profile.interest_tags.map((t) => (
-                <span key={t} className="a-pill neutral">{t}</span>
+                <span key={t} className="a-tag-chip">{t}</span>
               ))}
             </div>
           ) : (
@@ -71,7 +76,7 @@ export default function VisitorProfileSidebar({ profile, visitorHash, onMutated 
                   <Link
                     to={`/p/${id}`}
                     className="a-num"
-                    style={{ color: 'var(--blue)', textDecoration: 'none' }}
+                    style={{ color: 'var(--blue)', textDecoration: 'none', fontSize: 12 }}
                   >/p/{id}</Link>
                 </li>
               ))}
@@ -83,18 +88,18 @@ export default function VisitorProfileSidebar({ profile, visitorHash, onMutated 
 
         {profile.style_summary && (
           <Section title="风格摘要">
-            <pre style={summaryPre}>{profile.style_summary}</pre>
+            <blockquote style={summaryQuote}>{profile.style_summary}</blockquote>
           </Section>
         )}
         {profile.memory_summary && (
           <Section title="记忆摘要">
-            <pre style={summaryPre}>{profile.memory_summary}</pre>
+            <blockquote style={summaryQuote}>{profile.memory_summary}</blockquote>
           </Section>
         )}
 
         <Section title="主动提示静默至">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="a-num" style={{ flex: 1 }}>
+            <span className="a-num" style={{ flex: 1, fontSize: 13 }}>
               {profile.proactive_muted_until
                 ? isoDateTime(profile.proactive_muted_until)
                 : '—'}
@@ -117,8 +122,8 @@ export default function VisitorProfileSidebar({ profile, visitorHash, onMutated 
             alignItems: 'center',
             gap: 8,
             flexWrap: 'wrap',
-            paddingTop: 12,
-            marginTop: 8,
+            paddingTop: 14,
+            marginTop: 16,
             borderTop: '1px dashed var(--line)',
           }}
         >
@@ -161,22 +166,44 @@ export default function VisitorProfileSidebar({ profile, visitorHash, onMutated 
   );
 }
 
+// 分区题眉沿用侧栏导航的字距拉开写法：两三个汉字的标题拉距后才不像正文。
 function Section({ title, children }) {
   return (
-    <div style={{ marginTop: 10 }}>
-      <div className="a-muted" style={{ marginBottom: 5 }}>{title}</div>
+    <section style={{ marginBottom: 16 }}>
+      <h4
+        style={{
+          margin: '0 0 8px',
+          fontSize: 10,
+          fontWeight: 400,
+          letterSpacing: '0.3em',
+          color: 'var(--ink3)',
+        }}
+      >{title}</h4>
       {children}
-    </div>
+    </section>
   );
 }
 
 function Row({ k, v, mono = false }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '84px 1fr', gap: 8, padding: '3px 0' }}>
-      <span className="a-muted">{k}</span>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '76px 1fr',
+        gap: 10,
+        alignItems: 'baseline',
+        padding: '3px 0',
+      }}
+    >
+      <span style={{ fontSize: 12, color: 'var(--ink3)' }}>{k}</span>
       <span
         className={mono ? 'a-num' : undefined}
-        style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}
+        style={{
+          fontSize: 14,
+          color: 'var(--ink)',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}
       >{v}</span>
     </div>
   );
@@ -197,14 +224,17 @@ function fmtAgo(iso) {
   return `${Math.floor(h / 24)}d ago`;
 }
 
-const summaryPre = {
+// 记忆/风格摘要是宠物「记住的话」，用引用块排版而不是数据 pre —— 内容是
+// 自然语言，等宽字体会让它读起来像日志。
+const summaryQuote = {
   margin: 0,
-  padding: '6px 8px',
+  padding: '8px 12px',
   background: 'var(--bg2)',
-  border: '1px solid var(--line)',
-  borderRadius: 6,
+  borderLeft: '2px solid var(--acc)',
+  borderRadius: '0 8px 8px 0',
   color: 'var(--ink2)',
-  fontFamily: 'var(--sans)',
+  fontSize: 13,
+  lineHeight: 1.7,
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-word',
 };

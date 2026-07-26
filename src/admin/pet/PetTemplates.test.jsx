@@ -33,7 +33,7 @@ function renderTemplates({ tpl = {}, patch = vi.fn(), onReset = vi.fn() } = {}) 
 }
 
 describe('PetTemplates', () => {
-  it('renders a fieldset for each of the 12 modes', () => {
+  it('renders a card for each of the 12 modes', () => {
     renderTemplates();
     for (const m of ALL_MODES) {
       expect(screen.getByTestId(`mode-${m}`)).toBeInTheDocument();
@@ -45,6 +45,8 @@ describe('PetTemplates', () => {
 
   it('forwards textarea edits through patch with merged map', () => {
     const { patch } = renderTemplates({ tpl: { greet: 'hi' } });
+    // 模板编辑在弹层里：先点开那张卡片，textarea 才挂载。
+    fireEvent.click(screen.getByTestId('mode-pet_care'));
     fireEvent.change(screen.getByTestId('textarea-pet_care'), {
       target: { value: 'pat the pet' },
     });
@@ -57,6 +59,7 @@ describe('PetTemplates', () => {
     const { patch } = renderTemplates({ tpl: { code_assist: 'custom thing' } });
     // Wait for defaults fetch to populate so the reset button activates.
     await waitFor(() => expect(apiPet.fetchDefaults).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('mode-code_assist'));
     const resetBtn = await waitFor(() => {
       const btn = screen.getByTestId('reset-code_assist');
       expect(btn).not.toBeDisabled();
@@ -71,6 +74,7 @@ describe('PetTemplates', () => {
   it('reset-default disabled when current matches default', async () => {
     renderTemplates({ tpl: { greet: 'default greet' } });
     await waitFor(() => expect(apiPet.fetchDefaults).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('mode-greet'));
     const btn = await waitFor(() => screen.getByTestId('reset-greet'));
     expect(btn).toBeDisabled();
   });

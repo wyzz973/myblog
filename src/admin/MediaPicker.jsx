@@ -1,9 +1,13 @@
 // Shared image-only media picker. Used by the Posts editor's
 // 插入图片 button (Task 12) and could be reused by Profile/SiteIdentity
 // avatar pickers later — kept generic with a single onPick callback.
+//
+// 网格卡片与「媒体」页共用 MediaTile：同样的 4:3 裁切与悬停信息浮层，
+// 只是没有复选框、灯箱和删除。
 
 import { useEffect, useState } from 'react';
 import { apiMedia, mediaUrl } from '../api/media.js';
+import { MediaCard, MediaGridStyles } from './MediaTile.jsx';
 
 export default function MediaPicker({
   open,
@@ -51,9 +55,11 @@ export default function MediaPicker({
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      <MediaGridStyles />
       <div
         role="dialog"
         aria-modal="true"
+        className="a-modal-panel"
         style={modalPanel}
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -71,65 +77,30 @@ export default function MediaPicker({
             <div className="a-empty">媒体库还没有图片 —— 请先在「媒体」上传。</div>
           )}
           {items && items.length > 0 && (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-                gap: 10,
-              }}
-            >
+            <div className="mg-grid compact">
               {items.map((m) => {
                 const active = current != null && m.id === current;
                 return (
-                  <div key={m.id} style={{ position: 'relative', minWidth: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(m)}
-                      className="a-btn"
-                      title={`${m.filename} · ${m.alt || '无 alt'}`}
-                      data-testid={`media-tile-${m.id}`}
-                      data-active={active ? 'true' : 'false'}
-                      style={{
-                        display: 'block',
-                        padding: 0,
-                        width: '100%',
-                        overflow: 'hidden',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <img
-                        src={mediaUrl(m)}
-                        alt={m.alt || m.filename}
-                        style={{
-                          display: 'block',
-                          width: '100%',
-                          aspectRatio: '1 / 1',
-                          objectFit: 'cover',
-                        }}
-                      />
-                      <span
-                        className="a-muted"
-                        style={{
-                          display: 'block',
-                          padding: '5px 8px',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {m.filename}
-                      </span>
-                    </button>
-                    {active && (
-                      <span
-                        className="a-pill ok"
-                        style={{ position: 'absolute', left: 8, top: 8 }}
-                      >
-                        <i />
-                        当前
-                      </span>
-                    )}
-                  </div>
+                  <MediaCard
+                    key={m.id}
+                    item={m}
+                    src={mediaUrl(m)}
+                    pickable
+                    selected={active}
+                    onOpen={() => onPick(m)}
+                    openLabel={`选择 ${m.filename}`}
+                    openTitle={`${m.filename} · ${m.alt || '无 alt'}`}
+                    openTestId={`media-tile-${m.id}`}
+                    openAttrs={{ 'data-active': active ? 'true' : 'false' }}
+                    corner={
+                      active ? (
+                        <span className="a-pill ok">
+                          <i />
+                          当前
+                        </span>
+                      ) : null
+                    }
+                  />
                 );
               })}
             </div>

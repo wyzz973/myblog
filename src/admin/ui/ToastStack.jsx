@@ -28,6 +28,7 @@ export default function ToastStack({ toasts, onDismiss }) {
         <div
           key={t.id}
           role="status"
+          className="a-toast-item"
           data-testid={`toast-${t.kind}`}
           style={{ ...itemStyle, ...KIND_STYLES[t.kind] }}
           onClick={() => onDismiss(t.id)}

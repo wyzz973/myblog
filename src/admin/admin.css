@@ -634,6 +634,49 @@ a.a-quiet:hover { border-color: var(--line2); }
 
 .admin-shell :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
+/* ── 动效系统 ─────────────────────────────────────────────────────
+   统一三条曲线:入场 fade-up、水平生长、弹层缩放。所有动画都会被
+   文件末尾的 prefers-reduced-motion 规则整体关闭。 */
+@keyframes a-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes a-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes a-pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes a-slide-in-r {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+/* 路由切换:页面内容整体一次 fade-up(每次挂载触发一次) */
+.admin-content > * { animation: a-fade-up 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+/* 按钮按压反馈 */
+.a-btn { transition: border-color 0.15s, color 0.15s, background 0.15s, transform 0.1s; }
+.a-btn:active:not(:disabled) { transform: scale(0.97); }
+/* 占比条生长(数据分析排行、宠物模式分布通用) */
+.a-meter-fill {
+  transform-origin: left center;
+  animation: a-grow-x 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+/* 弹层入场(ConfirmModal / 自定义弹窗挂 a-modal-panel) */
+.a-modal-panel { animation: a-pop-in 0.18s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+/* toast 从右滑入 */
+.a-toast-item { animation: a-slide-in-r 0.2s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+/* 可点卡片的悬浮抬升(链接型 a-panel/a-quiet 通用) */
+a.a-quiet, .a-lift {
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+a.a-quiet:hover, .a-lift:hover {
+  border-color: var(--line2);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
 /* 后台所有滚动容器统一细滚动条(textarea、代码区、面板内滚动)——
    原生宽滚动条在深色 UI 上是一根亮柱子。 */
 .admin-shell * {

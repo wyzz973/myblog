@@ -72,6 +72,30 @@ describe('Media 页头与网格', () => {
     expect(screen.queryByTestId('media-bulkbar')).toBeNull();
   });
 
+  it('卡片是铺满的图 + 悬停浮层里的文件名与尺寸/大小', async () => {
+    renderMedia();
+    await waitForGrid();
+    const card = screen.getByTestId('media-item-2');
+    expect(card.className).toContain('mg-card');
+    expect(card.className).toContain('a-lift');
+    expect(card.querySelector('img.mg-thumb')).toHaveAttribute('src', '/media/b.png');
+    const shade = card.querySelector('.mg-shade');
+    expect(shade).toHaveTextContent('b.png');
+    expect(shade).toHaveTextContent('200×120');
+    expect(shade).toHaveTextContent('4.0KB');
+  });
+
+  it('非图片项显示 mime 占位而不是破图', async () => {
+    apiMedia.list.mockResolvedValue([
+      { ...SAMPLE[2], mime_type: 'application/pdf', filename: 'd.pdf' },
+    ]);
+    renderMedia();
+    await waitFor(() => screen.getByTestId('media-item-3'));
+    const card = screen.getByTestId('media-item-3');
+    expect(card.querySelector('img')).toBeNull();
+    expect(card.querySelector('.mg-file')).toHaveTextContent('application/pdf');
+  });
+
   it('上传按钮用 a-btn primary', async () => {
     renderMedia();
     await waitForGrid();
@@ -100,6 +124,20 @@ describe('Media 批量选择', () => {
     expect(screen.getByTestId('media-bulkbar')).toHaveTextContent('已选 3 项');
     fireEvent.click(screen.getByTestId('media-select-all'));
     expect(screen.queryByTestId('media-bulkbar')).toBeNull();
+  });
+
+  it('选中后网格进入选择模式（复选常显）,清空后退出', async () => {
+    renderMedia();
+    await waitForGrid();
+    const grid = screen.getByTestId('media-item-1').parentElement;
+    expect(grid).toHaveAttribute('data-picking', 'false');
+    pick(1);
+    expect(grid).toHaveAttribute('data-picking', 'true');
+    // 选中卡带 accent 描边 + 缩小的 is-sel;未选中的淡出。
+    expect(screen.getByTestId('media-item-1').className).toContain('is-sel');
+    expect(screen.getByTestId('media-item-2').className).toContain('is-dim');
+    fireEvent.click(screen.getByTestId('media-bulk-cancel'));
+    expect(grid).toHaveAttribute('data-picking', 'false');
   });
 
   it('取消按钮清空选择并收起 bulkbar', async () => {
@@ -190,7 +228,80 @@ describe('Media 批量删除', () => {
   });
 });
 
-describe('Media 详情弹层', () => {
+describe('Media 灯箱', () => {
+  it('点图片打开灯箱,Esc 关闭', async () => {
+    renderMedia();
+    await waitForGrid();
+    fireEvent.click(screen.getByLabelText('查看 a.png'));
+    const box = await screen.findByTestId('media-detail');
+    expect(box.querySelector('.mg-lb-panel').className).toContain('a-modal-panel');
+    // 灯箱期间全局快捷键让位。
+    expect(box).toHaveAttribute('data-shortcut-suppress', 'true');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('media-detail')).toBeNull());
+  });
+
+  it('点灯箱背景关闭,点面板不关闭', async () => {
+    renderMedia();
+    await waitForGrid();
+    fireEvent.click(screen.getByLabelText('查看 a.png'));
+    const box = await screen.findByTestId('media-detail');
+    fireEvent.mouseDown(box.querySelector('.mg-lb-panel'));
+    expect(screen.getByTestId('media-detail')).toBeInTheDocument();
+    fireEvent.mouseDown(box);
+    await waitFor(() => expect(screen.queryByTestId('media-detail')).toBeNull());
+  });
+
+  it('删除确认打开时 Esc 归确认框,灯箱留在原地', async () => {
+    renderMedia();
+    await waitForGrid();
+    fireEvent.click(screen.getByLabelText('查看 b.png'));
+    await screen.findByTestId('media-refs');
+    fireEvent.click(screen.getByTestId('media-delete'));
+    await screen.findByTestId('confirm-modal');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('confirm-modal')).toBeNull());
+    expect(screen.getByTestId('media-detail')).toBeInTheDocument();
+  });
+});
+
+describe('Media 拖拽上传', () => {
+  function dragEvt(files) {
+    return { dataTransfer: { types: ['Files'], files } };
+  }
+
+  it('拖到页面任意位置显示「松开上传」遮罩,离开窗口收起', async () => {
+    renderMedia();
+    await waitForGrid();
+    expect(screen.queryByTestId('media-dropveil')).toBeNull();
+
+    fireEvent.dragOver(window, dragEvt([]));
+    expect(await screen.findByTestId('media-dropveil')).toHaveTextContent('松开上传');
+    expect(screen.getByTestId('media-dropzone')).toHaveAttribute('data-drag', 'true');
+
+    fireEvent.dragLeave(window, { relatedTarget: null });
+    await waitFor(() => expect(screen.queryByTestId('media-dropveil')).toBeNull());
+  });
+
+  it('松开时上传文件并刷新列表', async () => {
+    apiMedia.upload.mockResolvedValue({ ok: [{ id: 9 }], failed: [] });
+    const file = new File(['x'], 'drop.png', { type: 'image/png' });
+    renderMedia();
+    await waitForGrid();
+
+    fireEvent.dragOver(window, dragEvt([file]));
+    fireEvent.drop(window, dragEvt([file]));
+
+    await waitFor(() => expect(apiMedia.upload).toHaveBeenCalledTimes(1));
+    expect(apiMedia.upload.mock.calls[0][0][0]).toBe(file);
+    expect(await screen.findByTestId('toast-success')).toHaveTextContent('已上传 1/1');
+    expect(screen.queryByTestId('media-dropveil')).toBeNull();
+  });
+});
+
+describe('Media 灯箱信息与操作', () => {
   it('打开详情后可看到引用信息，被引用时删除按钮禁用', async () => {
     apiMedia.get.mockResolvedValue({
       referenced_by: { posts: ['vps'], avatar: false },

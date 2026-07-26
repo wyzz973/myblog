@@ -6,6 +6,9 @@
 // the same site_meta singleton. This page presents one form and saves
 // only the changed fields per endpoint, so a partial failure on one
 // surface doesn't lose work on the other.
+//
+// 2026-07 重设计:左表单 / 右预览双栏。右栏是公开页头部的实时镜像 ——
+// 这些字段全都只在「对外那一屏」露面,看不到结果就只能靠脑补。
 
 import { useEffect, useMemo, useState } from 'react';
 import { apiProfile } from '../api/profile.js';
@@ -36,6 +39,49 @@ const THEME_OPTIONS = [
   { value: 'dark', label: '深色' },
   { value: 'light', label: '浅色' },
 ];
+
+// 分组按「在公开页上出现的位置」切,而不是按后端 endpoint 切 —— 保存
+// 时再按 endpoint 拆分(profilePatch / sitePatch)。
+const P_META = Object.fromEntries(PROFILE_TEXT_FIELDS.map((f) => [f.key, f]));
+const S_META = Object.fromEntries(SITE_TEXT_FIELDS.map((f) => [f.key, f]));
+const BASIC_ROWS = [
+  { src: 'p', key: 'name' },
+  { src: 'p', key: 'name_en' },
+  { src: 's', key: 'handle' },
+  { src: 'p', key: 'role' },
+  { src: 'p', key: 'location' },
+  { src: 'p', key: 'pronouns' },
+  { src: 's', key: 'tagline' },
+  { src: 'p', key: 'typing_line' },
+];
+const FOOTER_ROWS = [
+  { src: 's', key: 'email' },
+  { src: 's', key: 'github' },
+  { src: 's', key: 'footer_note' },
+  { src: 's', key: 'icp_beian' },
+  { src: 's', key: 'launched_at' },
+];
+
+// 结构性 CSS —— 双栏断点与预览卡的光标闪烁无法用内联样式表达。
+// 视觉一律走 admin.css 的令牌。
+const LAYOUT_CSS = `
+.si-split { display: grid; gap: 16px; align-items: start; }
+.si-aside { min-width: 0; }
+@media (min-width: 1100px) {
+  .si-split { grid-template-columns: minmax(0, 1fr) 352px; }
+  .si-aside { position: sticky; top: 62px; }
+}
+.si-caret {
+  display: inline-block;
+  width: 7px; height: 14px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: var(--acc);
+  animation: si-blink 1.1s steps(1) infinite;
+}
+@keyframes si-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.si-pv-chip { animation: a-pop-in 0.2s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+`;
 
 function norm(v) {
   if (v == null) return '';
@@ -127,6 +173,10 @@ export default function SiteIdentity() {
     );
   }, [profilePatch, sitePatch]);
 
+  const changedCount = useMemo(() => {
+    return Object.keys(profilePatch || {}).length + Object.keys(sitePatch || {}).length;
+  }, [profilePatch, sitePatch]);
+
   function setProfileField(k, v) {
     setPDraft((d) => ({ ...d, [k]: v }));
   }
@@ -190,118 +240,128 @@ export default function SiteIdentity() {
   if (error) return <div className="a-error">错误:{error}</div>;
   if (!pDraft || !sDraft) return <div className="a-empty">暂无数据</div>;
 
+  // 双栏共用的取值器:分组行按 src 落到各自的 draft 上。
+  function rowProps({ src, key }) {
+    const f = src === 'p' ? P_META[key] : S_META[key];
+    return {
+      f,
+      value: src === 'p' ? pDraft[key] : sDraft[key],
+      onChange: (v) => (src === 'p' ? setProfileField(key, v) : setSiteField(key, v)),
+      testid: `${src}-${key}`,
+    };
+  }
+
   return (
     <div data-testid="site-identity">
+      <style>{LAYOUT_CSS}</style>
       <SectionHead
         title="站点身份"
         lead="首页、阅读页、顶栏和页脚的对外身份在这里集中维护；一次保存会同时写入 PUT /profile 和 PUT /site。"
       />
 
       <form onSubmit={save}>
-        <Panel title="标识" hint="头像与称呼">
-          <div style={avatarRowStyle}>
-            <AvatarPreview path={pDraft.avatar_path} />
-            <div style={avatarActionsStyle}>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="a-btn" onClick={() => setPickerOpen(true)}>
-                  从媒体库选择…
-                </button>
-                {pDraft.avatar_id != null && (
-                  <button
-                    type="button"
-                    className="a-btn danger"
-                    onClick={() => setPDraft((d) => ({ ...d, avatar_id: null, avatar_path: null }))}
-                  >
-                    移除头像
-                  </button>
-                )}
+        <div className="si-split">
+          <div className="a-stack">
+            <Panel title="基本信息" hint="头像、称呼与首屏文案">
+              <div style={avatarRowStyle}>
+                <AvatarPreview path={pDraft.avatar_path} />
+                <div style={avatarActionsStyle}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" className="a-btn" onClick={() => setPickerOpen(true)}>
+                      从媒体库选择…
+                    </button>
+                    {pDraft.avatar_id != null && (
+                      <button
+                        type="button"
+                        className="a-btn danger"
+                        onClick={() => setPDraft((d) => ({ ...d, avatar_id: null, avatar_path: null }))}
+                      >
+                        移除头像
+                      </button>
+                    )}
+                  </div>
+                  <div className="a-muted a-num" style={ellipsisStyle}>
+                    {pDraft.avatar_path || <span className="a-muted">未设置头像</span>}
+                  </div>
+                </div>
               </div>
-              <div className="a-muted a-num" style={ellipsisStyle}>
-                {pDraft.avatar_path || <span className="a-muted">未设置头像</span>}
-              </div>
-            </div>
-          </div>
 
-          <div style={gridStyle}>
-            {PROFILE_TEXT_FIELDS.map((f) => (
-              <Field
-                key={f.key}
-                f={f}
-                value={pDraft[f.key]}
-                onChange={(v) => setProfileField(f.key, v)}
-                testid={`p-${f.key}`}
-              />
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title="文案" hint="简介与技术标签">
-          <div className="a-field">
-            <label htmlFor="p-bio">个人简介</label>
-            <textarea
-              id="p-bio"
-              className="a-textarea"
-              rows={5}
-              value={pDraft.bio ?? ''}
-              onChange={(e) => setProfileField('bio', e.target.value)}
-              placeholder="一段描述你自己的话。"
-              data-testid="p-bio"
-            />
-          </div>
-          <StackChipsEditor
-            value={pDraft.stack_chips || []}
-            onChange={(next) => setProfileField('stack_chips', next)}
-          />
-        </Panel>
-
-        <Panel title="站点" hint="公开站信息">
-          <div style={gridStyle}>
-            {SITE_TEXT_FIELDS.map((f) => (
-              <Field
-                key={f.key}
-                f={f}
-                value={sDraft[f.key]}
-                onChange={(v) => setSiteField(f.key, v)}
-                testid={`s-${f.key}`}
-              />
-            ))}
-            <div className="a-field" style={{ marginBottom: 0 }}>
-              <label htmlFor="s-default_theme">默认主题</label>
-              <select
-                id="s-default_theme"
-                className="a-select"
-                value={sDraft.default_theme || 'dark'}
-                onChange={(e) => setSiteField('default_theme', e.target.value)}
-                data-testid="s-default_theme"
-              >
-                {THEME_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
+              <div style={gridStyle}>
+                {BASIC_ROWS.map((r) => (
+                  <Field key={`${r.src}-${r.key}`} {...rowProps(r)} />
                 ))}
-              </select>
-            </div>
-          </div>
-        </Panel>
+              </div>
 
-        <div style={actionRowStyle}>
-          <button
-            type="submit"
-            className="a-btn primary"
-            disabled={saving || !dirty}
-            data-testid="save-btn"
-          >
-            {saving ? '保存中…' : '保存'}
-          </button>
+              <div className="a-field" style={{ marginTop: 14, marginBottom: 0 }}>
+                <label htmlFor="p-bio">个人简介</label>
+                <textarea
+                  id="p-bio"
+                  className="a-textarea"
+                  rows={4}
+                  value={pDraft.bio ?? ''}
+                  onChange={(e) => setProfileField('bio', e.target.value)}
+                  placeholder="一段描述你自己的话。"
+                  data-testid="p-bio"
+                />
+              </div>
+            </Panel>
+
+            <Panel title="技术栈" hint="首页身份卡下方的标签行">
+              <StackChipsEditor
+                value={pDraft.stack_chips || []}
+                onChange={(next) => setProfileField('stack_chips', next)}
+              />
+            </Panel>
+
+            <Panel title="页脚与联系方式" hint="每一页底部都会出现">
+              <div style={gridStyle}>
+                {FOOTER_ROWS.map((r) => (
+                  <Field key={`${r.src}-${r.key}`} {...rowProps(r)} />
+                ))}
+                <div className="a-field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="s-default_theme">默认主题</label>
+                  <select
+                    id="s-default_theme"
+                    className="a-select"
+                    value={sDraft.default_theme || 'dark'}
+                    onChange={(e) => setSiteField('default_theme', e.target.value)}
+                    data-testid="s-default_theme"
+                  >
+                    {THEME_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </Panel>
+          </div>
+
+          <aside className="si-aside">
+            <HeaderPreview p={pDraft} s={sDraft} />
+          </aside>
+        </div>
+
+        <div className="a-bulkbar" data-testid="save-bar">
+          <span className={dirty ? 'count' : 'a-muted'}>
+            {dirty ? `${changedCount} 项待保存` : '已与后端一致'}
+          </span>
+          <span className="sep" />
           <button
             type="button"
-            className="a-btn"
+            className="a-btn sm"
             onClick={reset}
             disabled={saving || !dirty}
           >
             重置
           </button>
-          <span className="a-muted">
-            {dirty ? '有未保存的更改' : '已与后端一致'}
-          </span>
+          <button
+            type="submit"
+            className={`a-btn sm${dirty ? ' primary' : ''}`}
+            disabled={saving || !dirty}
+            data-testid="save-btn"
+          >
+            {saving ? '保存中…' : '保存'}
+          </button>
         </div>
       </form>
 
@@ -321,9 +381,66 @@ export default function SiteIdentity() {
   );
 }
 
+// 公开页头部的镜像:头像 / 站名 / tagline / 打字行,输入即变。
+// 刻意用公开站的排版比例(大字号 + 宽行距),而不是后台的紧凑表格感。
+function HeaderPreview({ p, s }) {
+  const chips = Array.isArray(p.stack_chips) ? p.stack_chips : [];
+  const footBits = [s.footer_note, s.icp_beian].filter(Boolean);
+  return (
+    <section className="a-panel" data-testid="identity-preview">
+      <div className="a-panel-head">
+        <b>公开页头部</b>
+        <span className="a-muted">实时预览</span>
+      </div>
+      <div className="a-panel-body">
+        <div style={pvSurfaceStyle}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
+            <AvatarPreview path={p.avatar_path} size={54} round />
+            <div style={{ minWidth: 0 }}>
+              <div style={pvNameStyle}>
+                {p.name || <span style={pvGhostStyle}>你的名字</span>}
+                {p.name_en && <span style={pvNameEnStyle}>{p.name_en}</span>}
+              </div>
+              <div style={pvMetaStyle}>
+                {[s.handle && `@${s.handle}`, p.role, p.location, p.pronouns]
+                  .filter(Boolean)
+                  .join(' · ') || <span style={pvGhostStyle}>handle · 身份 · 地点</span>}
+              </div>
+            </div>
+          </div>
+
+          <div style={pvTaglineStyle}>
+            {s.tagline || <span style={pvGhostStyle}>这里是一句话简介</span>}
+          </div>
+
+          <div style={pvTypingStyle}>
+            {p.typing_line || <span style={pvGhostStyle}>终端动效文案</span>}
+            <i className="si-caret" aria-hidden />
+          </div>
+
+          {chips.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {chips.map((c, i) => (
+                <span key={`${c}-${i}`} className="a-pill neutral si-pv-chip"><i />{c}</span>
+              ))}
+            </div>
+          )}
+
+          {footBits.length > 0 && (
+            <div style={pvFootStyle}>{footBits.join(' · ')}</div>
+          )}
+        </div>
+        <p className="a-muted" style={{ margin: '10px 0 0' }}>
+          仅示意排版关系；实际字体与配色以公开站主题为准。
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function Panel({ title, hint, children }) {
   return (
-    <section className="a-panel" style={{ marginBottom: 14 }}>
+    <section className="a-panel">
       <div className="a-panel-head">
         <b>{title}</b>
         {hint && <span className="a-muted">{hint}</span>}
@@ -350,13 +467,23 @@ function Field({ f, value, onChange, testid }) {
   );
 }
 
-function AvatarPreview({ path }) {
+function AvatarPreview({ path, size = 96, round = false }) {
+  const box = {
+    ...avatarBoxStyle,
+    width: size,
+    height: size,
+    borderRadius: round ? '50%' : 10,
+  };
   if (!path) {
-    return <div style={avatarBoxStyle}><span className="a-muted">未设置头像</span></div>;
+    return (
+      <div style={box}>
+        <span className="a-muted" style={{ fontSize: size >= 72 ? 12 : 10 }}>无头像</span>
+      </div>
+    );
   }
   const url = /^https?:\/\//i.test(path) ? path : mediaUrl(path);
   return (
-    <div style={avatarBoxStyle}>
+    <div style={box}>
       <img src={url} alt="头像预览" style={avatarImgStyle} />
     </div>
   );
@@ -382,10 +509,9 @@ function StackChipsEditor({ value, onChange }) {
 
   return (
     <div className="a-field" style={{ marginBottom: 0 }}>
-      <label>技术标签</label>
       <div style={chipsWrapStyle} data-testid="stack-chips">
         {value.map((chip, i) => (
-          <span key={`${chip}-${i}`} className="a-pill ok">
+          <span key={`${chip}-${i}`} className="a-pill ok si-pv-chip">
             {chip}
             <button
               type="button"
@@ -413,7 +539,8 @@ function StackChipsEditor({ value, onChange }) {
               add();
             }
           }}
-          placeholder="例如 typescript"
+          placeholder="例如 typescript,回车添加"
+          aria-label="新增技术标签"
         />
         <button type="button" onClick={add} className="a-btn">添加</button>
       </div>
@@ -442,7 +569,7 @@ function AvatarPicker({ current, onClose, onPick }) {
 
   return (
     <div style={modalShellStyle} onClick={onClose}>
-      <div className="a-panel" style={modalStyle} onClick={(e) => e.stopPropagation()}>
+      <div className="a-panel a-modal-panel" style={modalStyle} onClick={(e) => e.stopPropagation()}>
         <div className="a-panel-head">
           <b>选择头像</b>
           <button type="button" onClick={onClose} className="a-btn sm">关闭 ✕</button>
@@ -483,10 +610,9 @@ function AvatarPicker({ current, onClose, onPick }) {
 
 const gridStyle = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
   gap: 12,
 };
-const actionRowStyle = { display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0 14px' };
 const avatarRowStyle = {
   display: 'flex',
   gap: 14,
@@ -496,10 +622,7 @@ const avatarRowStyle = {
 };
 const avatarActionsStyle = { display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1 };
 const avatarBoxStyle = {
-  width: 96,
-  height: 96,
   border: '1px solid var(--line)',
-  borderRadius: 10,
   background: 'var(--bg0)',
   display: 'flex',
   alignItems: 'center',
@@ -521,6 +644,54 @@ const chipsWrapStyle = {
   marginBottom: 8,
 };
 const chipXStyle = { padding: 0, marginLeft: 2, minHeight: 0, lineHeight: 1 };
+
+/* 预览卡 —— 公开站的排版比例,不是后台的。 */
+const pvSurfaceStyle = {
+  background: 'var(--bg0)',
+  border: '1px solid var(--line)',
+  borderRadius: 10,
+  padding: '18px 18px 16px',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+  minWidth: 0,
+};
+const pvNameStyle = {
+  fontSize: 17,
+  fontWeight: 600,
+  lineHeight: 1.35,
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: 7,
+  flexWrap: 'wrap',
+};
+const pvNameEnStyle = { fontSize: 12, fontWeight: 400, color: 'var(--ink3)' };
+const pvMetaStyle = {
+  fontSize: 12,
+  color: 'var(--ink3)',
+  marginTop: 2,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+};
+const pvGhostStyle = { color: 'var(--ink3)', opacity: 0.55 };
+const pvTaglineStyle = { fontSize: 14, color: 'var(--ink2)', lineHeight: 1.6 };
+const pvTypingStyle = {
+  fontSize: 13,
+  color: 'var(--acc)',
+  background: 'var(--acc-dim)',
+  border: '1px solid rgba(87, 217, 147, 0.22)',
+  borderRadius: 7,
+  padding: '6px 10px',
+  lineHeight: 1.5,
+};
+const pvFootStyle = {
+  fontSize: 11,
+  color: 'var(--ink3)',
+  borderTop: '1px solid var(--line)',
+  paddingTop: 10,
+  lineHeight: 1.6,
+};
+
 const modalShellStyle = {
   position: 'fixed',
   inset: 0,

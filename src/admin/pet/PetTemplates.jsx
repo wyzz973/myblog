@@ -29,6 +29,7 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
   const tpl = config?.mode_templates || {};
   const [defaults, setDefaults] = useState(null);
   const [defaultsErr, setDefaultsErr] = useState(null);
+  const [editing, setEditing] = useState(null); // mode id or null
 
   // Pull defaults lazily so a per-mode "重置默认" button can write the
   // backend default for just that mode without touching the others.
@@ -41,6 +42,15 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
     return () => { mounted = false; };
   }, []);
 
+  useEffect(() => {
+    if (!editing) return undefined;
+    function onKey(e) {
+      if (e.key === 'Escape') setEditing(null);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [editing]);
+
   function setTpl(mode, value) {
     patch({ mode_templates: { ...tpl, [mode]: value } });
   }
@@ -49,6 +59,8 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
     if (!defaults || defaults[mode] == null) return;
     setTpl(mode, defaults[mode]);
   }
+
+  const editingMode = editing ? ALL_MODES.find((m) => m.id === editing) : null;
 
   return (
     <div
@@ -63,6 +75,7 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
         {' '}<code className="a-tag-chip">{'{selection}'}</code>。
         系统会自动前置 persona；模板里的
         {' '}<code className="a-tag-chip">{'{persona}'}</code> 保持原样。
+        点击任一张卡片编辑该模式的模板。
       </p>
 
       <ModeGroup
@@ -70,18 +83,14 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
         hint="宠物不等访客发话就触发的场景"
         modes={PROACTIVE_MODES}
         tpl={tpl}
-        defaults={defaults}
-        onChange={setTpl}
-        onResetOne={resetOne}
+        onOpen={setEditing}
       />
       <ModeGroup
         title="响应 · responsive"
         hint="访客行为触发的回复"
         modes={RESPONSIVE_MODES}
         tpl={tpl}
-        defaults={defaults}
-        onChange={setTpl}
-        onResetOne={resetOne}
+        onOpen={setEditing}
       />
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -96,11 +105,22 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
           {' '}<span className="a-num">{MAX_LEN}</span> 字符
         </span>
       </div>
+
+      {editingMode && (
+        <ModeEditor
+          mode={editingMode}
+          value={tpl[editingMode.id] || ''}
+          defaultValue={defaults ? defaults[editingMode.id] : null}
+          onChange={setTpl}
+          onResetOne={resetOne}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ModeGroup({ title, hint, modes, tpl, defaults, onChange, onResetOne }) {
+function ModeGroup({ title, hint, modes, tpl, onOpen }) {
   return (
     <section data-testid={`mode-group-${title.split(' ')[0]}`}>
       <header
@@ -115,16 +135,24 @@ function ModeGroup({ title, hint, modes, tpl, defaults, onChange, onResetOne }) 
       >
         <b style={{ fontWeight: 500 }}>{title}</b>
         <span className="a-muted">{hint}</span>
+        <span className="a-muted" style={{ marginLeft: 'auto' }}>
+          <span className="a-num">{modes.length}</span> 个
+        </span>
       </header>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {modes.map((m) => (
-          <Mode
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(268px, 1fr))',
+          gap: 12,
+        }}
+      >
+        {modes.map((m, i) => (
+          <ModeCard
             key={m.id}
             mode={m}
             value={tpl[m.id] || ''}
-            defaultValue={defaults ? defaults[m.id] : null}
-            onChange={onChange}
-            onResetOne={onResetOne}
+            index={i}
+            onOpen={() => onOpen(m.id)}
           />
         ))}
       </div>
@@ -132,41 +160,130 @@ function ModeGroup({ title, hint, modes, tpl, defaults, onChange, onResetOne }) 
   );
 }
 
-function Mode({ mode, value, defaultValue, onChange, onResetOne }) {
+function ModeCard({ mode, value, index, onOpen }) {
+  const text = value.trim();
+  return (
+    <button
+      type="button"
+      className="a-panel a-lift"
+      data-testid={`mode-${mode.id}`}
+      onClick={onOpen}
+      style={{
+        textAlign: 'left',
+        cursor: 'pointer',
+        padding: '13px 15px',
+        color: 'inherit',
+        font: 'inherit',
+        animation: 'a-fade-up 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) both',
+        animationDelay: `${Math.min(index, 10) * 0.03}s`,
+      }}
+    >
+      <b className="a-num" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+        {mode.label}
+      </b>
+      <span style={{ display: 'block', marginTop: 2, fontSize: 11, color: 'var(--ink3)' }}>
+        {mode.hint}
+      </span>
+      <span
+        style={{
+          display: '-webkit-box',
+          WebkitLineClamp: 3,
+          WebkitBoxOrient: 'vertical',
+          overflow: 'hidden',
+          marginTop: 9,
+          minHeight: '3.9em',
+          fontSize: 13,
+          lineHeight: 1.6,
+          color: text ? 'var(--ink2)' : 'var(--ink3)',
+        }}
+      >{text || '未设置 · 点击撰写'}</span>
+      <span
+        style={{
+          display: 'block',
+          marginTop: 10,
+          paddingTop: 8,
+          borderTop: '1px solid var(--line)',
+          fontSize: 11,
+          color: 'var(--ink3)',
+        }}
+      >
+        <span className="a-num">{value.length}</span> / <span className="a-num">{MAX_LEN}</span> 字符
+      </span>
+    </button>
+  );
+}
+
+// 弹层编辑一条模板。遮罩沿用命令面板的 palette-bg，面板挂 a-modal-panel；
+// 改动直接写回 config，由页头的「保存提示词模板」统一提交。
+function ModeEditor({ mode, value, defaultValue, onChange, onResetOne, onClose }) {
   const len = (value || '').length;
   const overflowSoon = len > MAX_LEN * 0.9;
   const dirty = defaultValue != null && value !== defaultValue;
+
   return (
-    <section className="a-panel" data-testid={`mode-${mode.id}`}>
-      <div className="a-panel-head">
-        <b className="a-num">{mode.label}</b>
-        <span className="a-muted">{mode.hint}</span>
-      </div>
-      <div className="a-panel-body">
-        <textarea
-          className="a-textarea"
-          rows={6}
-          maxLength={MAX_LEN}
-          value={value}
-          onChange={(e) => onChange(mode.id, e.target.value)}
-          aria-label={`${mode.label} 模板`}
-          data-testid={`textarea-${mode.id}`}
-        />
+    <div
+      className="palette-bg"
+      data-shortcut-suppress="true"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${mode.label} 模板`}
+        className="a-modal-panel"
+        data-testid={`mode-editor-${mode.id}`}
+        onMouseDown={(e) => e.stopPropagation()}
+        style={{
+          width: 'min(680px, 94vw)',
+          background: 'var(--bg1)',
+          border: '1px solid var(--line2)',
+          borderRadius: 10,
+          boxShadow: '0 20px 80px rgba(0, 0, 0, 0.6)',
+          overflow: 'hidden',
+        }}
+      >
+        <div className="a-panel-head">
+          <b className="a-num">{mode.label}</b>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="a-muted">{mode.hint}</span>
+            <button
+              type="button"
+              className="a-btn sm ghost"
+              onClick={onClose}
+              aria-label="关闭"
+            >×</button>
+          </span>
+        </div>
+        <div className="a-panel-body">
+          <textarea
+            className="a-textarea"
+            rows={10}
+            maxLength={MAX_LEN}
+            autoFocus
+            value={value}
+            onChange={(e) => onChange(mode.id, e.target.value)}
+            aria-label={`${mode.label} 模板`}
+            data-testid={`textarea-${mode.id}`}
+          />
+        </div>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'flex-end',
             gap: 10,
-            marginTop: 8,
+            padding: '12px 18px',
+            borderTop: '1px solid var(--line)',
           }}
         >
           <span
             className="a-num"
-            style={{ color: overflowSoon ? 'var(--amber)' : 'var(--ink3)' }}
+            style={{ fontSize: 12, color: overflowSoon ? 'var(--amber)' : 'var(--ink3)' }}
           >
             {len} / {MAX_LEN}
           </span>
+          <span style={{ marginLeft: 'auto' }} />
           <button
             type="button"
             className="a-btn sm"
@@ -177,8 +294,9 @@ function Mode({ mode, value, defaultValue, onChange, onResetOne }) {
           >
             重置默认
           </button>
+          <button type="button" className="a-btn sm" onClick={onClose}>完成</button>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

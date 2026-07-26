@@ -112,3 +112,39 @@ describe('Login 2FA flow', () => {
     expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument();
   });
 });
+
+describe('Login 视觉反馈', () => {
+  it('登录失败时显示错误并让卡片抖动', async () => {
+    apiAdmin.login.mockRejectedValueOnce({ detail: '账号或密码不正确' });
+    renderApp();
+    fillCreds();
+
+    await screen.findByText('账号或密码不正确');
+    expect(screen.getByTestId('login-form')).toHaveAttribute('data-shake', 'true');
+  });
+
+  it('本地校验失败的验证码也触发抖动', async () => {
+    apiAdmin.login.mockResolvedValueOnce({ tfa_required: true, challenge: 'ch_abc' });
+    renderApp();
+    fillCreds();
+    const form = await screen.findByTestId('tfa-form');
+    expect(form).not.toHaveAttribute('data-shake');
+
+    fireEvent.change(screen.getByPlaceholderText('••••••'), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: '验证' }));
+    expect(screen.getByTestId('tfa-form')).toHaveAttribute('data-shake', 'true');
+  });
+
+  it('输入框聚焦时宠物睁眼,失焦后回到打盹', () => {
+    renderApp();
+    const pet = screen.getByTestId('login-pet');
+    expect(pet).toHaveTextContent('( -.- )');
+
+    const emailInput = screen.getByPlaceholderText('you@example.com');
+    fireEvent.focusIn(emailInput);
+    expect(pet).toHaveTextContent('( o.o )');
+
+    fireEvent.focusOut(emailInput);
+    expect(pet).toHaveTextContent('( -.- )');
+  });
+});

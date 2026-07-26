@@ -4,6 +4,7 @@ import { apiAdmin } from '../api/admin.js';
 import { apiAnalytics } from '../api/analytics.js';
 import { activityApi } from '../api/activity.js';
 import SectionHead from './ui/SectionHead.jsx';
+import useCountUp from './ui/useCountUp.js';
 import { fmtDate as isoDate, fmtDateTime as isoDateTime } from './dates.js';
 
 export default function Dashboard() {
@@ -68,12 +69,16 @@ export default function Dashboard() {
 
 function Hero({ d, trend }) {
   const delta = deltaPct(trend);
+  // 英雄数字进场时从 0 滚上来,数值刷新时从旧值滚到新值。
+  const today = useCountUp(
+    typeof d.hits?.today === 'number' ? d.hits.today : null,
+  );
   return (
     <section className="a-hero" data-testid="dashboard-hero">
       <div>
         <div className="a-hero-label">今日访问</div>
         <div className="a-hero-big" data-testid="dashboard-tile-hits">
-          {fmt(d.hits?.today)}
+          {fmt(typeof today === 'number' ? today : d.hits?.today)}
         </div>
         {delta && (
           <div className="a-hero-delta" data-testid="dashboard-hits-delta">

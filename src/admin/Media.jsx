@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiMedia, mediaUrl } from '../api/media.js';
 import { useConfirm, useToast } from './ui/UIProvider.jsx';
 import SectionHead from './ui/SectionHead.jsx';
-import { fmtDate as isoDate, fmtDateTime as isoDateTime } from './dates.js';
+import { fmtDateTime as isoDateTime } from './dates.js';
+import { MediaCard, MediaGridStyles, fmtBytes } from './MediaTile.jsx';
 
 export default function Media() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  // 详情弹层打开的那一项（单选）;批量选择用 picked,两者互不影响。
+  // 灯箱打开的那一项（单选）;批量选择用 picked,两者互不影响。
   const [detailId, setDetailId] = useState(null);
   const [picked, setPicked] = useState(() => new Set());
   const [uploading, setUploading] = useState(false);
@@ -17,7 +18,6 @@ export default function Media() {
   const confirm = useConfirm();
   const toast = useToast();
   const fileRef = useRef(null);
-  const dropRef = useRef(null);
   const [dragActive, setDragActive] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -52,29 +52,64 @@ export default function Media() {
     });
   }, [items]);
 
-  async function handleUpload(filesList) {
-    const files = Array.from(filesList || []);
-    if (files.length === 0) return;
-    setUploading(true);
-    setUploadFails([]);
-    try {
-      const res = await apiMedia.upload(files);
-      const okCount = (res?.ok || []).length;
-      const fails = res?.failed || [];
-      setUploadFails(fails);
-      if (fails.length) {
-        toast.error(`已上传 ${okCount}/${files.length},${fails.length} 个失败`);
-      } else {
-        toast.success(`已上传 ${okCount}/${files.length}`);
+  const handleUpload = useCallback(
+    async (filesList) => {
+      const files = Array.from(filesList || []);
+      if (files.length === 0) return;
+      setUploading(true);
+      setUploadFails([]);
+      try {
+        const res = await apiMedia.upload(files);
+        const okCount = (res?.ok || []).length;
+        const fails = res?.failed || [];
+        setUploadFails(fails);
+        if (fails.length) {
+          toast.error(`已上传 ${okCount}/${files.length},${fails.length} 个失败`);
+        } else {
+          toast.success(`已上传 ${okCount}/${files.length}`);
+        }
+        await refresh();
+      } catch (err) {
+        setError(err?.detail || err?.message || '上传失败');
+      } finally {
+        setUploading(false);
+        if (fileRef.current) fileRef.current.value = '';
       }
-      await refresh();
-    } catch (err) {
-      setError(err?.detail || err?.message || '上传失败');
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = '';
+    },
+    [refresh, toast],
+  );
+
+  // 拖放挂在 window 上而不是某个方框:图片拖到页面任何位置都能接住,
+  // 拖进来时整页换成虚线遮罩,不必先瞄准一个小区域。
+  useEffect(() => {
+    function hasFiles(e) {
+      const types = e.dataTransfer?.types;
+      return types ? Array.from(types).includes('Files') : false;
     }
-  }
+    function onDragOver(e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDragActive(true);
+    }
+    function onDragLeave(e) {
+      // 只有真正离开窗口(没有新的目标元素)才收起遮罩,否则会闪。
+      if (!e.relatedTarget) setDragActive(false);
+    }
+    function onDrop(e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDragActive(false);
+      if (e.dataTransfer?.files?.length) handleUpload(e.dataTransfer.files);
+    }
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [handleUpload]);
 
   function onPickFiles() {
     fileRef.current?.click();
@@ -82,20 +117,6 @@ export default function Media() {
 
   function onFileInput(e) {
     if (e.target.files && e.target.files.length) handleUpload(e.target.files);
-  }
-
-  function onDrop(e) {
-    e.preventDefault();
-    setDragActive(false);
-    if (e.dataTransfer?.files?.length) handleUpload(e.dataTransfer.files);
-  }
-  function onDragOver(e) {
-    e.preventDefault();
-    if (!dragActive) setDragActive(true);
-  }
-  function onDragLeave(e) {
-    e.preventDefault();
-    if (e.target === dropRef.current) setDragActive(false);
   }
 
   function toggleOne(id) {
@@ -197,9 +218,11 @@ export default function Media() {
 
   const allOn = items.length > 0 && picked.size === items.length;
   const someOn = picked.size > 0 && !allOn;
+  const picking = picked.size > 0;
 
   return (
     <div>
+      <MediaGridStyles />
       <SectionHead
         n="02"
         title="媒体"
@@ -240,27 +263,23 @@ export default function Media() {
         />
       </div>
 
-      <div
-        ref={dropRef}
-        onDrop={onDrop}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        className="a-panel"
-        data-testid="media-dropzone"
-        data-drag={dragActive ? 'true' : 'false'}
-        style={{ marginBottom: 16 }}
-      >
-        <div className="a-panel-body" style={{ textAlign: 'center' }}>
-          {dragActive ? (
+      <div className="mg-hint" data-testid="media-dropzone" data-drag={dragActive ? 'true' : 'false'}>
+        <span>把图片拖到页面任意位置即可上传</span>
+        <span style={{ marginLeft: 'auto' }} className="a-num">
+          png / jpg / webp / svg
+        </span>
+      </div>
+
+      {dragActive && (
+        <div className="mg-veil" data-testid="media-dropveil">
+          <div className="mg-veil-frame">
             <span className="a-pill ok">
               <i />
-              松开即可上传
+              松开上传
             </span>
-          ) : (
-            <span className="a-muted">把图片拖到这里，或点右上角「上传」</span>
-          )}
+          </div>
         </div>
-      </div>
+      )}
 
       {uploadFails.length > 0 && (
         <div className="a-error" style={{ marginBottom: 16 }}>
@@ -284,39 +303,40 @@ export default function Media() {
           <div className="a-panel-body" style={{ textAlign: 'center', padding: '36px 20px' }}>
             <div style={{ marginBottom: 8 }}>媒体库还是空的</div>
             <div className="a-muted">
-              点右上角 <span className="a-kbd">上传</span> 或把图片拖到上面的区域，文章里就能用{' '}
+              点右上角 <span className="a-kbd">上传</span> 或把图片拖进页面，文章里就能用{' '}
               <span className="a-num">::image{`{id="…"}`}::</span> 引用了。
             </div>
             <div className="a-muted" style={{ marginTop: 6 }}>
-              支持 png / jpg / webp / svg;上传后可在每张图上加 alt 文案。
+              支持 png / jpg / webp / svg;点开任意一张可写 alt 文案。
             </div>
           </div>
         </div>
       )}
 
       {items.length > 0 && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-            gap: 12,
-          }}
-        >
+        <div className="mg-grid" data-picking={picking ? 'true' : 'false'}>
           {items.map((m) => (
-            <Tile
+            <MediaCard
               key={m.id}
               item={m}
+              src={mediaUrl(m)}
+              cardTestId={`media-item-${m.id}`}
               selected={picked.has(m.id)}
               // 选择模式下未选中的项淡出，让选中集一眼可读。
-              dimmed={picked.size > 0 && !picked.has(m.id)}
+              dimmed={picking && !picked.has(m.id)}
               onOpen={() => setDetailId(m.id)}
+              openLabel={`查看 ${m.filename}`}
               onToggle={() => toggleOne(m.id)}
+              cbTestId={`media-cb-${m.id}`}
+              cbLabel={
+                picked.has(m.id) ? `取消选择 ${m.filename}` : `选择 ${m.filename}`
+              }
             />
           ))}
         </div>
       )}
 
-      {picked.size > 0 && (
+      {picking && (
         <div className="a-bulkbar" data-testid="media-bulkbar">
           <span>
             已选 <span className="count">{picked.size}</span> 项
@@ -343,7 +363,7 @@ export default function Media() {
       )}
 
       {detail && (
-        <DetailModal
+        <Lightbox
           item={detail}
           onClose={() => setDetailId(null)}
           onSaveAlt={onSaveAlt}
@@ -355,83 +375,9 @@ export default function Media() {
   );
 }
 
-function Tile({ item, selected, dimmed, onOpen, onToggle }) {
-  const isImage = (item.mime_type || '').startsWith('image/');
-  return (
-    <div
-      className="a-panel"
-      data-testid={`media-item-${item.id}`}
-      data-selected={selected ? 'true' : 'false'}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        opacity: dimmed ? 0.5 : 1,
-      }}
-    >
-      <div style={{ position: 'relative' }}>
-        <button
-          type="button"
-          className="a-btn ghost"
-          onClick={onOpen}
-          aria-label={`查看 ${item.filename}`}
-          style={{ display: 'block', padding: 0, width: '100%' }}
-        >
-          <div
-            style={{
-              aspectRatio: '4 / 3',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              overflow: 'hidden',
-            }}
-          >
-            {isImage ? (
-              <img
-                src={mediaUrl(item)}
-                alt={item.alt || item.filename}
-                loading="lazy"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              <span className="a-muted">{item.mime_type || 'file'}</span>
-            )}
-          </div>
-        </button>
-        <button
-          type="button"
-          className={`a-cb${selected ? ' on' : ''}`}
-          onClick={onToggle}
-          aria-label={selected ? `取消选择 ${item.filename}` : `选择 ${item.filename}`}
-          aria-pressed={selected}
-          data-testid={`media-cb-${item.id}`}
-          style={{ position: 'absolute', left: 9, top: 9 }}
-        />
-      </div>
-      <div
-        style={{
-          padding: '9px 11px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 2,
-          minWidth: 0,
-        }}
-      >
-        <span
-          title={item.filename}
-          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-        >
-          {item.filename}
-        </span>
-        <span className="a-muted a-num">
-          {fmtBytes(item.size)}
-          {item.width && item.height ? ` · ${item.width}×${item.height}` : ''}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
+// 灯箱:大图 + 右侧信息栏(文件名/尺寸、alt 编辑、引用、复制/删除)。
+// Esc 关闭;点背景关闭。
+function Lightbox({ item, onClose, onSaveAlt, onDelete, onCopy }) {
   const [alt, setAlt] = useState(item.alt || '');
   const [saving, setSaving] = useState(false);
   // referenced_by is fetched lazily on open; null = loading, then {posts, avatar}.
@@ -453,6 +399,24 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
     });
     return () => { cancelled = true; };
   }, [item.id]);
+
+  // 打开时把焦点收进灯箱,键盘用户不用先 Tab 穿过身后的网格。
+  const panelRef = useRef(null);
+  useEffect(() => {
+    panelRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key !== 'Escape') return;
+      // 删除确认盖在灯箱之上时,Esc 归它 —— 否则一次 Esc 会连关两层。
+      if (document.querySelector('[data-testid="confirm-modal"]')) return;
+      e.preventDefault();
+      onClose();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const blocked = refs && (refs.posts.length > 0 || refs.avatar);
   const blockerHint = !refs
@@ -478,143 +442,133 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
 
   return (
     <div
-      className="palette-bg"
+      className="mg-lightbox"
       data-testid="media-detail"
+      data-shortcut-suppress="true"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        style={modalPanel}
+        aria-label={item.filename}
+        className="mg-lb-panel a-modal-panel"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="a-panel-head">
-          <b>
-            媒体 <span className="a-num">#{item.id}</span>
-          </b>
-          <button type="button" className="a-btn sm ghost" onClick={onClose}>
-            关闭
-          </button>
-        </div>
-
-        <div
-          className="a-panel-body"
-          style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: 180,
-              overflow: 'hidden',
-            }}
-          >
-            {isImage ? (
-              <img
-                src={mediaUrl(item)}
-                alt={item.alt || ''}
-                style={{ maxWidth: '100%', maxHeight: 320, objectFit: 'contain' }}
-              />
-            ) : (
-              <span className="a-muted">{item.mime_type || 'file'}</span>
-            )}
-          </div>
-
-          <dl
-            style={{
-              margin: 0,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-              gap: 10,
-            }}
-          >
-            <Fact k="文件名" v={item.filename} />
-            <Fact k="类型" v={item.mime_type} />
-            <Fact k="大小" v={fmtBytes(item.size)} num />
-            <Fact
-              k="尺寸"
-              v={item.width && item.height ? `${item.width}×${item.height}` : '—'}
-              num
-            />
-            <Fact k="上传时间" v={fmtDate(item.created_at)} num />
-            <Fact k="URL" v={item.url} num />
-          </dl>
-
-          <div className="a-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="media-alt">alt 文本</label>
-            <textarea
-              id="media-alt"
-              className="a-textarea"
-              value={alt}
-              onChange={(e) => setAlt(e.target.value)}
-              maxLength={512}
-              rows={3}
-              placeholder="描述这张图片，供读屏软件使用…"
-            />
-            <span className="hint a-num">{alt.length}/512</span>
-          </div>
-
-          {refs && (
-            <div
-              data-testid="media-refs"
-              style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
-            >
-              <div className="a-muted">被引用于</div>
-              {!refs.posts.length && !refs.avatar && (
-                <div className="a-muted">未在任何文章或头像中引用</div>
-              )}
-              {refs.avatar && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="a-pill neutral">
-                    <i />
-                    头像
-                  </span>
-                  <span>当前用作站点头像</span>
-                </div>
-              )}
-              {refs.posts.map((pid) => (
-                <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="a-pill neutral">
-                    <i />
-                    文章
-                  </span>
-                  <span className="a-num" data-testid={`media-ref-${pid}`}>
-                    {pid}
-                  </span>
-                </div>
-              ))}
-            </div>
+        <div className="mg-lb-stage" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+          {isImage ? (
+            <img src={mediaUrl(item)} alt={item.alt || item.filename} />
+          ) : (
+            <span className="a-muted">{item.mime_type || 'file'}</span>
           )}
         </div>
 
-        <hr className="a-divider" style={{ margin: 0 }} />
-        <div style={{ padding: '13px 18px', display: 'flex', gap: 8, alignItems: 'center' }}>
-          <button type="button" className="a-btn sm" onClick={() => onCopy(item)}>
-            复制链接
-          </button>
-          <button
-            type="button"
-            className="a-btn sm danger"
-            onClick={() => onDelete(item.id)}
-            disabled={!!blocked}
-            title={blockerHint || ''}
-            data-testid="media-delete"
-            data-blocked={blocked ? 'true' : undefined}
-          >
-            删除
-          </button>
-          <span style={{ flex: 1 }} />
-          <button
-            type="button"
-            className="a-btn sm primary"
-            onClick={save}
-            disabled={!dirty || saving}
-          >
-            {saving ? '保存中…' : '保存 alt'}
-          </button>
+        <div className="mg-lb-rail">
+          <div className="a-panel-head">
+            <b>
+              媒体 <span className="a-num">#{item.id}</span>
+            </b>
+            <button type="button" className="a-btn sm ghost" onClick={onClose} aria-label="关闭">
+              关闭 <span className="a-kbd">Esc</span>
+            </button>
+          </div>
+
+          <div className="mg-lb-body">
+            <div style={{ minWidth: 0 }}>
+              <div title={item.filename} style={ellipsis}>
+                {item.filename}
+              </div>
+              <div className="a-muted a-num">
+                {[
+                  item.width && item.height ? `${item.width}×${item.height}` : null,
+                  fmtBytes(item.size),
+                  fmtDate(item.created_at),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            </div>
+
+            <dl style={facts}>
+              <Fact k="类型" v={item.mime_type} />
+              <Fact k="URL" v={item.url} num />
+            </dl>
+
+            <div className="a-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="media-alt">alt 文本</label>
+              <textarea
+                id="media-alt"
+                className="a-textarea"
+                value={alt}
+                onChange={(e) => setAlt(e.target.value)}
+                maxLength={512}
+                rows={3}
+                placeholder="描述这张图片，供读屏软件使用…"
+              />
+              <span className="hint a-num">{alt.length}/512</span>
+            </div>
+
+            {refs && (
+              <div
+                data-testid="media-refs"
+                style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+              >
+                <div className="a-muted">被引用于</div>
+                {!refs.posts.length && !refs.avatar && (
+                  <div className="a-muted">未在任何文章或头像中引用</div>
+                )}
+                {refs.avatar && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="a-pill neutral">
+                      <i />
+                      头像
+                    </span>
+                    <span>当前用作站点头像</span>
+                  </div>
+                )}
+                {refs.posts.map((pid) => (
+                  <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="a-pill neutral">
+                      <i />
+                      文章
+                    </span>
+                    <span className="a-num" data-testid={`media-ref-${pid}`}>
+                      {pid}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="mg-lb-foot">
+            <button type="button" className="a-btn sm" onClick={() => onCopy(item)}>
+              复制链接
+            </button>
+            <button
+              type="button"
+              className="a-btn sm danger"
+              onClick={() => onDelete(item.id)}
+              disabled={!!blocked}
+              title={blockerHint || ''}
+              data-testid="media-delete"
+              data-blocked={blocked ? 'true' : undefined}
+            >
+              删除
+            </button>
+            <span style={{ flex: 1 }} />
+            <button
+              type="button"
+              className="a-btn sm primary"
+              onClick={save}
+              disabled={!dirty || saving}
+            >
+              {saving ? '保存中…' : '保存 alt'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -625,26 +579,11 @@ function Fact({ k, v, num }) {
   return (
     <div style={{ minWidth: 0 }}>
       <dt className="a-muted">{k}</dt>
-      <dd
-        className={num ? 'a-num' : undefined}
-        style={{
-          margin: 0,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
+      <dd className={num ? 'a-num' : undefined} style={{ margin: 0, ...ellipsis }}>
         {v == null || v === '' ? '—' : v}
       </dd>
     </div>
   );
-}
-
-function fmtBytes(n) {
-  if (n == null) return '—';
-  if (n < 1024) return `${n}B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)}KB`;
-  return `${(n / (1024 * 1024)).toFixed(2)}MB`;
 }
 
 function fmtDate(s) {
@@ -656,16 +595,15 @@ function fmtDate(s) {
   }
 }
 
-// 弹层外壳:admin.css 目前没有 modal 类，沿用 ui/ConfirmModal 的令牌内联写法。
-const modalPanel = {
-  width: 'min(720px, 94vw)',
-  maxHeight: '78vh',
-  display: 'flex',
-  flexDirection: 'column',
-  background: 'var(--bg1)',
-  border: '1px solid var(--line2)',
-  borderRadius: 10,
-  boxShadow: '0 20px 80px rgba(0, 0, 0, 0.6)',
+// 仅布局:视觉一律走 admin.css 令牌与 MediaTile 的 mg-* 类。
+const ellipsis = {
   overflow: 'hidden',
-  fontFamily: 'var(--sans)',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+const facts = {
+  margin: 0,
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+  gap: 10,
 };
