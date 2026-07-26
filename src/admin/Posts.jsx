@@ -15,7 +15,7 @@ const STATUS_FILTERS = [
   { key: 'scheduled', label: '定时' },
 ];
 
-// 状态列 / 筛选 chip 共用一份文案与配色映射(a-pill 的三个变体)。
+// 状态列 / 筛选 chip 共用一份文案与配色映射（a-pill 的三个变体）。
 const STATUS_META = {
   published: { cls: 'ok', label: '已发布' },
   draft: { cls: 'draft', label: '草稿' },
@@ -55,7 +55,7 @@ export default function Posts() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const rowRefs = useRef([]);
-  // 只有 j/k 触发的移动才把 DOM 焦点搬到行上(鼠标划过不该画焦点框)。
+  // 只有 j/k 触发的移动才把 DOM 焦点搬到行上（鼠标划过不该画焦点框）。
   const keyboardMoveRef = useRef(false);
 
   const reload = useCallback(() => setReloadTick((t) => t + 1), []);
@@ -105,8 +105,8 @@ export default function Posts() {
     };
   }, [statusFilter, q, editing, reloadTick, pageSize, page]);
 
-  // chip 上的计数:后端没有聚合端点,用三个 limit=1 的探测请求换 total,
-  // 「全部」= 三者之和(状态取值封闭)。搜索词参与统计,所以筛选前就能
+  // chip 上的计数:后端没有聚合端点，用三个 limit=1 的探测请求换 total,
+  // 「全部」= 三者之和（状态取值封闭）。搜索词参与统计，所以筛选前就能
   // 看出「这批结果里有几篇还是草稿」。
   useEffect(() => {
     if (editing !== null) return undefined;
@@ -176,7 +176,7 @@ export default function Posts() {
   }, [editing, items, focusedIdx]);
 
   // Scroll the focused row into view if the user moved past the
-  // viewport via j/k. 键盘移动时顺带把 DOM 焦点交给行,焦点环由
+  // viewport via j/k. 键盘移动时顺带把 DOM 焦点交给行，焦点环由
   // `.admin-shell :focus-visible` 统一绘制。
   useEffect(() => {
     const el = rowRefs.current[focusedIdx];
@@ -450,30 +450,33 @@ export default function Posts() {
                       {typeof p.likes === 'number' ? p.likes : 0}
                     </td>
                     <td className="c-num" style={{ whiteSpace: 'nowrap' }}>
-                      <a
-                        href={`/p/${encodeURIComponent(p.id)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="a-btn sm"
-                        title="在新标签页打开公开页"
-                        data-testid={`public-link-${p.id}`}
-                      >
-                        ↗ 公开页
-                      </a>{' '}
-                      <button
-                        type="button"
-                        className="a-btn sm"
-                        onClick={() => setEditing(p.id)}
-                      >
-                        编辑
-                      </button>{' '}
-                      <button
-                        type="button"
-                        className="a-btn sm danger"
-                        onClick={() => onDelete(p.id)}
-                      >
-                        删除
-                      </button>
+                      <span className="a-rowactions">
+                        <a
+                          href={`/p/${encodeURIComponent(p.id)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="a-btn ghost sm"
+                          title="在新标签页打开公开页"
+                          data-testid={`public-link-${p.id}`}
+                        >
+                          ↗
+                        </a>
+                        <button
+                          type="button"
+                          className="a-btn sm"
+                          onClick={() => setEditing(p.id)}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="a-btn ghost sm"
+                          onClick={() => onDelete(p.id)}
+                          aria-label={`删除 ${p.title}`}
+                        >
+                          删除
+                        </button>
+                      </span>
                     </td>
                   </tr>
                 );
@@ -532,7 +535,7 @@ export default function Posts() {
         <div className="a-toolbar" style={{ marginTop: 16, marginBottom: 0 }}>
           <span className="a-muted">
             第 <span className="a-num">{page}</span> / <span className="a-num">{totalPages}</span> 页
-            {' · '}本页 <span className="a-num">{items.length}</span> 篇,共{' '}
+            {' · '}本页 <span className="a-num">{items.length}</span> 篇，共{' '}
             <span className="a-num">{total}</span> 篇
           </span>
           <span className="spacer" />
@@ -577,7 +580,7 @@ export default function Posts() {
   );
 }
 
-// Task 51: 生命周期状态用色点 + 文字双编码,不靠颜色单独承载信息。
+// Task 51: 生命周期状态用色点 + 文字双编码，不靠颜色单独承载信息。
 // 未知 / null 落到 neutral,状态列永远不会渲染成空格子。
 function StatusPill({ status }) {
   const meta = STATUS_META[status] || { cls: 'neutral', label: status || '—' };
@@ -697,7 +700,7 @@ function BulkUploadModal({ onClose, onDone }) {
             data-testid="bulk-upload-drop"
           >
             {files.length === 0
-              ? '拖入 .md 文件,或点此选择(最多 20 个)'
+              ? '拖入 .md 文件，或点此选择（最多 20 个）'
               : `已选 ${files.length} 个文件`}
             <input
               ref={inputRef}
@@ -744,7 +747,7 @@ function BulkUploadModal({ onClose, onDone }) {
               checked={overwrite}
               onChange={(e) => setOverwrite(e.target.checked)}
             />
-            <span>遇到同名 id 时覆盖(否则报 already exists)</span>
+            <span>遇到同名 id 时覆盖（否则报 already exists）</span>
           </label>
 
           {results && (
@@ -774,8 +777,8 @@ function BulkUploadModal({ onClose, onDone }) {
   );
 }
 
-// 仅布局(尺寸/排布)。颜色、字体、圆角全部由 a-* 类承担;拖放区的虚线
-// 边框设计系统里还没有对应类,先用令牌内联,待 admin.css 补 .a-dropzone。
+// 仅布局（尺寸/排布）。颜色、字体、圆角全部由 a-* 类承担；拖放区的虚线
+// 边框设计系统里还没有对应类，先用令牌内联，待 admin.css 补 .a-dropzone。
 const bulk = {
   shell: {
     width: 'min(640px, 92vw)',

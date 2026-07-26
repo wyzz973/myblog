@@ -13,7 +13,7 @@ const TABS = [
   { key: 'all', label: '全部' },
 ];
 
-// 状态 → pill 皮肤 + 中文标签。待审=待办(黄),通过=正常(绿),垃圾=危险(红)。
+// 状态 → pill 皮肤 + 中文标签。待审=待办（黄）,通过=正常（绿）,垃圾=危险（红）。
 const STATUS_META = {
   pending: { tone: 'draft', label: '待审' },
   approved: { tone: 'ok', label: '已通过' },
@@ -216,7 +216,7 @@ export default function Comments() {
           className="a-input"
           value={postFilter}
           onChange={(e) => setPostFilter(e.target.value)}
-          placeholder="按文章 id 过滤(如 vps)"
+          placeholder="按文章 id 过滤（如 vps）"
           aria-label="按文章 id 过滤"
           style={{ width: 190 }}
           data-testid="post-filter"

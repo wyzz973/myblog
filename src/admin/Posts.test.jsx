@@ -38,7 +38,7 @@ const ITEMS = [
 ];
 
 // 列表页会并发发出「主查询」和三个状态计数探测(limit=1)。按 status
-// 分流,让计数请求不影响主列表断言。
+// 分流，让计数请求不影响主列表断言。
 function mockList({ items = ITEMS, total = ITEMS.length } = {}) {
   postsApi.list.mockImplementation((params = {}) => {
     if (params.limit === 1) {
@@ -79,7 +79,7 @@ describe('Posts 列表', () => {
     expect(screen.getByTestId('status-alpha').textContent).toBe('已发布');
     expect(screen.getByTestId('status-beta').textContent).toBe('草稿');
     expect(screen.getByTestId('status-gamma').textContent).toBe('定时');
-    // chip 计数来自三次 limit=1 探测,「全部」是三者之和
+    // chip 计数来自三次 limit=1 探测，「全部」是三者之和
     await waitFor(() =>
       expect(screen.getByTestId('filter-all').textContent).toContain('3'),
     );
@@ -112,7 +112,7 @@ describe('Posts 批量选择', () => {
     expect(screen.queryByTestId('posts-bulkbar')).toBeNull();
   });
 
-  it('单选一行:批量条出现并显示计数,全选按钮进入 mixed', async () => {
+  it('单选一行:批量条出现并显示计数，全选按钮进入 mixed', async () => {
     renderPosts();
     await screen.findByText('第一篇');
     fireEvent.click(screen.getByTestId('select-beta'));
@@ -122,7 +122,7 @@ describe('Posts 批量选择', () => {
     expect(screen.getByTestId('select-all')).toHaveAttribute('aria-checked', 'mixed');
   });
 
-  it('全选勾上所有行,再点一次清空', async () => {
+  it('全选勾上所有行，再点一次清空', async () => {
     renderPosts();
     await screen.findByText('第一篇');
     fireEvent.click(screen.getByTestId('select-all'));
@@ -169,7 +169,7 @@ describe('Posts 批量操作', () => {
     );
   });
 
-  it('删除需要二次确认,确认后才调用 bulk', async () => {
+  it('删除需要二次确认，确认后才调用 bulk', async () => {
     postsApi.bulk.mockResolvedValue({ affected: 3, action: 'delete' });
     renderPosts();
     await screen.findByText('第一篇');
@@ -190,7 +190,7 @@ describe('Posts 批量操作', () => {
     fireEvent.click(await screen.findByTestId('confirm-cancel'));
     await waitFor(() => expect(screen.queryByTestId('confirm-modal')).toBeNull());
     expect(postsApi.bulk).not.toHaveBeenCalled();
-    // 选择保留,用户可以改主意换个操作
+    // 选择保留，用户可以改主意换个操作
     expect(screen.getByTestId('bulk-count').textContent).toBe('1');
   });
 

@@ -171,7 +171,9 @@ function HitsChart({ series }) {
   const tickH = 2;
 
   return (
-    <div>
+    // viewBox 等比缩放:不设上限宽度的话,宽屏上 180 高的图会被吹到 400+px,
+    // 里面的字号和柱宽全跟着放大。880px 上限 ≈ 220px 渲染高,密度刚好。
+    <div style={{ maxWidth: 880 }}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
@@ -270,8 +272,8 @@ function RankTable({ rows }) {
   );
 }
 
-// 占比条。用 SVG 而不是 div 是为了让配色留在 var() 令牌里(与图表同一
-// 套规则),不必在样式对象里写死颜色。
+// 占比条。用 SVG 而不是 div 是为了让配色留在 var() 令牌里（与图表同一
+// 套规则）,不必在样式对象里写死颜色。
 function ShareBar({ ratio }) {
   const pct = Math.max(0, Math.min(1, ratio || 0));
   return (

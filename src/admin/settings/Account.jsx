@@ -115,7 +115,7 @@ function TfaSection() {
           </div>
           <div>
             <div className="a-muted" style={{ marginBottom: 8 }}>
-              使用认证器扫描二维码,或手动输入下面的密钥:
+              使用认证器扫描二维码，或手动输入下面的密钥:
             </div>
             <code className="a-num" style={secretBoxStyle}>{setup.secret}</code>
             <form onSubmit={onEnable} style={{ maxWidth: 280, marginTop: 12 }} noValidate>
@@ -164,7 +164,7 @@ function TfaSection() {
           {recovery && recovery.length > 0 && (
             <div style={recoveryBoxStyle}>
               <div style={warnStyle}>
-                请立即保存这些恢复码,每个恢复码只能使用一次。
+                请立即保存这些恢复码，每个恢复码只能使用一次。
               </div>
               <div style={recoveryGridStyle}>
                 {recovery.map((c) => (
@@ -267,7 +267,7 @@ function MagicLinkSection() {
       <div style={rowStyle}>
         <span className="a-muted">
           {enabled === null
-            ? '点击按钮更新偏好,后端状态为最终准则。'
+            ? '点击按钮更新偏好，后端状态为最终准则。'
             : enabled
             ? '邮件登录链接已启用。'
             : '邮件登录链接已停用。'}
@@ -383,7 +383,7 @@ function NotifySection() {
             disabled={!prefs.notify_comments || busy}
             data-testid="notify-override-input"
           />
-          <span className="hint">可选;留空则用登录邮箱或 .env 默认值。</span>
+          <span className="hint">可选；留空则用登录邮箱或 .env 默认值。</span>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
@@ -442,7 +442,7 @@ function EmailSection() {
   }
 
   return (
-    <Card title="登录邮箱" subtitle="修改用于后台登录的邮箱地址(通过新邮箱里的链接确认)">
+    <Card title="登录邮箱" subtitle="修改用于后台登录的邮箱地址（通过新邮箱里的链接确认）">
       <form
         onSubmit={onSubmit}
         style={{ maxWidth: 380 }}
@@ -652,7 +652,7 @@ const recoveryCodeStyle = {
   borderRadius: 6,
   textAlign: 'center',
 };
-// admin.css 还没有「警示条」「成功条」的公共类,先用令牌拼本地样式。
+// admin.css 还没有「警示条」「成功条」的公共类，先用令牌拼本地样式。
 const warnStyle = {
   fontSize: 12,
   color: 'var(--amber)',

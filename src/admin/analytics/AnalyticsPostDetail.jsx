@@ -60,7 +60,7 @@ export default function AnalyticsPostDetail() {
       </Link>
       <SectionHead
         title={data?.title || postId}
-        lead={<><span className="a-num">{postId}</span> · 单篇文章的每日访问量。今天的数字是实时的(来自 hit_events),历史天数来自 hit_daily 汇总。</>}
+        lead={<><span className="a-num">{postId}</span> · 单篇文章的每日访问量。今天的数字是实时的（来自 hit_events）,历史天数来自 hit_daily 汇总。</>}
       />
 
       <div className="a-toolbar">

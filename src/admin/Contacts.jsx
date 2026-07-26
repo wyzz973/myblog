@@ -158,7 +158,7 @@ export default function Contacts() {
         n="04"
         title="联系方式"
         count={rows ? `${rows.length} 项` : ''}
-        lead="公开站点的 hero 与 footer 用同一份数据;用方向按钮调整顺序。"
+        lead="公开站点的 hero 与 footer 用同一份数据；用方向按钮调整顺序。"
       />
 
       <form className="a-panel" style={{ marginBottom: 18 }} onSubmit={submitDraft}>
@@ -167,7 +167,7 @@ export default function Contacts() {
           <div style={styles.formGrid}>
             <input
               className="a-input"
-              placeholder="标签(例:github)"
+              placeholder="标签（例:github）"
               aria-label="标签"
               value={draft.label}
               onChange={(e) => setDraft({ ...draft, label: e.target.value })}
@@ -347,7 +347,7 @@ function Toggle({ on, onChange, disabled }) {
   );
 }
 
-// 布局 + 开关(设计系统尚无 switch 类,颜色一律取 admin.css 令牌)。
+// 布局 + 开关（设计系统尚无 switch 类，颜色一律取 admin.css 令牌）。
 const styles = {
   formGrid: {
     display: 'grid',

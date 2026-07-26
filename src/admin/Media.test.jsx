@@ -81,7 +81,7 @@ describe('Media 页头与网格', () => {
 });
 
 describe('Media 批量选择', () => {
-  it('勾选后显示 bulkbar 与已选数量,并标记选中项', async () => {
+  it('勾选后显示 bulkbar 与已选数量，并标记选中项', async () => {
     renderMedia();
     await waitForGrid();
     pick(1);
@@ -93,7 +93,7 @@ describe('Media 批量选择', () => {
     expect(screen.getByTestId('media-bulkbar')).toHaveTextContent('已选 2 项');
   });
 
-  it('全选勾选所有项,再点一次清空', async () => {
+  it('全选勾选所有项，再点一次清空', async () => {
     renderMedia();
     await waitForGrid();
     fireEvent.click(screen.getByTestId('media-select-all'));
@@ -157,11 +157,11 @@ describe('Media 批量删除', () => {
 
     expect(await screen.findByTestId('toast-success')).toHaveTextContent('已删除 1 项');
     expect(await screen.findByTestId('toast-error')).toHaveTextContent(
-      '2 项被文章或头像引用,未删除',
+      '2 项被文章或头像引用，未删除',
     );
   });
 
-  it('skipped=not_found 不打扰用户,只报删除成功数', async () => {
+  it('skipped=not_found 不打扰用户，只报删除成功数', async () => {
     apiMedia.bulkDelete.mockResolvedValue({
       deleted: [1],
       skipped: [{ id: 2, reason: 'not_found' }],
@@ -191,7 +191,7 @@ describe('Media 批量删除', () => {
 });
 
 describe('Media 详情弹层', () => {
-  it('打开详情后可看到引用信息,被引用时删除按钮禁用', async () => {
+  it('打开详情后可看到引用信息，被引用时删除按钮禁用', async () => {
     apiMedia.get.mockResolvedValue({
       referenced_by: { posts: ['vps'], avatar: false },
     });
@@ -207,7 +207,7 @@ describe('Media 详情弹层', () => {
     expect(screen.getByTestId('media-delete')).toBeDisabled();
   });
 
-  it('未被引用时可删除,确认后调用 remove', async () => {
+  it('未被引用时可删除，确认后调用 remove', async () => {
     apiMedia.remove.mockResolvedValue(null);
     renderMedia();
     await waitForGrid();

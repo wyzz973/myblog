@@ -43,6 +43,11 @@
 }
 .admin-shell h1, .admin-shell h2, .admin-shell h3 { letter-spacing: 0.02em; }
 
+/* 公开站的氛围网格/噪点(index.html 里的 fixed 层)会透到后台上;
+   后台要干净的纯色地面,整层关掉。 */
+body:has(.admin-shell) .ambient-grid,
+body:has(.admin-shell) .ambient-noise { display: none; }
+
 /* 数据专用 mono */
 .a-num {
   font-family: var(--mono);
@@ -72,6 +77,15 @@
   align-self: start;
   height: 100vh;
   overflow-y: auto;
+  /* 内容超高时滚动条要细且深色,不能把布局挤出一条白缝 */
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
+}
+.admin-sidebar::-webkit-scrollbar { width: 6px; }
+.admin-sidebar::-webkit-scrollbar-track { background: transparent; }
+.admin-sidebar::-webkit-scrollbar-thumb {
+  background: var(--line2);
+  border-radius: 3px;
 }
 .a-brand {
   display: flex;
@@ -87,7 +101,7 @@
   box-shadow: 0 0 8px rgba(87, 217, 147, 0.55);
 }
 .a-brand b { font-size: 14px; font-weight: 600; }
-.a-nav-group { margin-bottom: 14px; }
+.a-nav-group { margin-bottom: 10px; }
 .a-nav-group-label {
   font-size: 10px;
   letter-spacing: 0.3em; /* 两字中文题眉拉距 */
@@ -98,7 +112,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-radius: 6px;
   font-size: 13px;
   color: var(--ink2);
@@ -282,6 +296,12 @@ button.a-sl-seg:hover { color: var(--ink); }
 .a-btn.ghost { border-color: transparent; }
 .a-btn:disabled { opacity: 0.45; cursor: default; }
 .a-btn .a-kbd { opacity: 0.75; }
+/* 实心按钮里的快捷键角标:浅边框在绿底上会糊成空框,换成深色刻字 */
+.a-btn.primary .a-kbd {
+  border-color: rgba(0, 0, 0, 0.35);
+  color: rgba(0, 0, 0, 0.65);
+  opacity: 1;
+}
 .a-btn.sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
 
 /* ── 状态 pill(色点 + 文字双编码)──────────────────────────── */
@@ -351,7 +371,16 @@ table.a-table { width: 100%; border-collapse: collapse; font-size: 13px; }
   font-size: 11px; color: var(--ink3); display: block; margin-top: 2px;
 }
 .a-table td.c-num, .a-table th.c-num { text-align: right; }
-.a-table .a-num { font-size: 12px; color: var(--ink2); }
+.a-table .a-num { font-size: 12px; color: var(--ink2); white-space: nowrap; }
+/* 行内操作按钮组:默认退后,悬停该行时才完全显形 —— 表格安静,操作可达 */
+.a-rowactions {
+  display: inline-flex;
+  gap: 6px;
+  opacity: 0.55;
+  transition: opacity 0.12s;
+}
+.a-table tr:hover .a-rowactions,
+.a-rowactions:focus-within { opacity: 1; }
 
 /* ── 工具栏 / 筛选 ────────────────────────────────────────────── */
 .a-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }

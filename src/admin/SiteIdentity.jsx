@@ -194,7 +194,7 @@ export default function SiteIdentity() {
     <div data-testid="site-identity">
       <SectionHead
         title="站点身份"
-        lead="首页、阅读页、顶栏和页脚的对外身份在这里集中维护;一次保存会同时写入 PUT /profile 和 PUT /site。"
+        lead="首页、阅读页、顶栏和页脚的对外身份在这里集中维护；一次保存会同时写入 PUT /profile 和 PUT /site。"
       />
 
       <form onSubmit={save}>
@@ -451,7 +451,7 @@ function AvatarPicker({ current, onClose, onPick }) {
           {items === null && !error && <div className="a-empty">加载图片中…</div>}
           {error && <div className="a-error">错误:{error}</div>}
           {items && items.length === 0 && (
-            <div className="a-empty">媒体库还没有图片,请先在「媒体」上传。</div>
+            <div className="a-empty">媒体库还没有图片，请先在「媒体」上传。</div>
           )}
           {items && items.length > 0 && (
             <div style={pickerGridStyle}>

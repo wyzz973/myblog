@@ -203,7 +203,7 @@ export default function Login() {
   );
 }
 
-// Login 不在 Layout 的 grid 里,借 .admin-shell 拿到令牌和无衬线字体,
+// Login 不在 Layout 的 grid 里，借 .admin-shell 拿到令牌和无衬线字体,
 // 再用内联布局把它从 grid 改成居中的单列。
 const shellStyle = {
   display: 'flex',

@@ -124,7 +124,7 @@ export default function Profile() {
     <div>
       <SectionHead
         title="作者资料"
-        lead="管理读者可见的公开作者身份;账号邮箱和安全设置请在「设置」中维护。"
+        lead="管理读者可见的公开作者身份；账号邮箱和安全设置请在「设置」中维护。"
       />
 
       <form onSubmit={save} className="a-panel" style={{ marginBottom: 16 }}>
@@ -365,7 +365,7 @@ function AvatarPicker({ current, onClose, onPick }) {
           {error && <div className="a-error">错误:{error}</div>}
           {items && items.length === 0 && (
             <div className="a-empty">
-              媒体库还没有图片,请先到「媒体」上传一张。
+              媒体库还没有图片，请先到「媒体」上传一张。
             </div>
           )}
           {items && items.length > 0 && (

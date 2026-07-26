@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiTokens } from '../../api/apiTokens.js';
 import { useConfirm } from '../ui/UIProvider.jsx';
+import { fmtDate as isoDate, fmtDateTime as isoDateTime } from '../dates.js';
 
 export default function ApiTokens() {
   const [rows, setRows] = useState(null);
@@ -243,7 +244,7 @@ export default function ApiTokens() {
                 placeholder="ci-deploy"
                 required
               />
-              <span className="hint">用于分辨令牌用途,例如某台机器或某个脚本。</span>
+              <span className="hint">用于分辨令牌用途，例如某台机器或某个脚本。</span>
             </div>
             <div className="a-field">
               <label htmlFor="token-scope">权限</label>
@@ -291,7 +292,7 @@ function SecretModal({ secret, onClose }) {
         </div>
         <div className="a-panel-body">
           <div style={warnStyle}>
-            密钥只会显示这一次,请立即复制保存。
+            密钥只会显示这一次，请立即复制保存。
           </div>
           <div style={kvStyle}>
             <span className="a-muted">名称</span>
@@ -321,7 +322,7 @@ function SecretModal({ secret, onClose }) {
 function fmtDate(iso) {
   if (!iso) return '—';
   try {
-    return new Date(iso).toLocaleString();
+    return isoDateTime(iso);
   } catch {
     return iso;
   }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiDanger } from '../../api/danger.js';
+import { fmtDateTime as isoDateTime } from '../dates.js';
 
 export default function DangerZone() {
   const [status, setStatus] = useState(null);
@@ -27,7 +28,7 @@ export default function DangerZone() {
       <header style={bannerStyle}>
         <span className="a-pill danger"><i />危险操作</span>
         <span className="a-muted">
-          高风险操作。大部分操作需要输入账号密码,并按 IP 限制每小时 1 次。
+          高风险操作。大部分操作需要输入账号密码，并按 IP 限制每小时 1 次。
         </span>
       </header>
 
@@ -249,7 +250,7 @@ function ImportSection() {
   }
 
   return (
-    <Section title="导入站点" subtitle="从 zip 导出恢复,会替换当前数据">
+    <Section title="导入站点" subtitle="从 zip 导出恢复，会替换当前数据">
       <form onSubmit={onSubmit} style={{ maxWidth: 360 }} noValidate>
         <div className="a-field">
           <label htmlFor="import-file">导出 zip 文件</label>
@@ -294,7 +295,7 @@ function ImportSection() {
       {confirmOpen && (
         <ConfirmModal
           title="确认导入"
-          body="这会用 zip 内容替换当前全部站点数据,且不可恢复。确定继续?"
+          body="这会用 zip 内容替换当前全部站点数据，且不可恢复。确定继续?"
           confirmLabel="确认替换站点"
           onConfirm={actuallyImport}
           onCancel={() => setConfirmOpen(false)}
@@ -491,7 +492,7 @@ function ConfirmModal({ title, body, confirmLabel, onConfirm, onCancel }) {
 function fmtDate(iso) {
   if (!iso) return '—';
   try {
-    return new Date(iso).toLocaleString();
+    return isoDateTime(iso);
   } catch {
     return iso;
   }
@@ -527,7 +528,7 @@ const scheduledBoxStyle = {
   borderRadius: 7,
   background: 'var(--red-dim)',
 };
-// admin.css 还没有「成功/提示」条的公共类,先用令牌拼一个本地样式。
+// admin.css 还没有「成功/提示」条的公共类，先用令牌拼一个本地样式。
 const noticeStyle = {
   fontSize: 12,
   color: 'var(--acc)',

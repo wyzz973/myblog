@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiMedia, mediaUrl } from '../api/media.js';
 import { useConfirm, useToast } from './ui/UIProvider.jsx';
 import SectionHead from './ui/SectionHead.jsx';
+import { fmtDate as isoDate, fmtDateTime as isoDateTime } from './dates.js';
 
 export default function Media() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  // 详情弹层打开的那一项(单选);批量选择用 picked,两者互不影响。
+  // 详情弹层打开的那一项（单选）;批量选择用 picked,两者互不影响。
   const [detailId, setDetailId] = useState(null);
   const [picked, setPicked] = useState(() => new Set());
   const [uploading, setUploading] = useState(false);
@@ -41,7 +42,7 @@ export default function Media() {
     [items, detailId],
   );
 
-  // 列表刷新后丢弃已消失的选中项,避免 bulkbar 计数与实际不符。
+  // 列表刷新后丢弃已消失的选中项，避免 bulkbar 计数与实际不符。
   useEffect(() => {
     setPicked((prev) => {
       if (prev.size === 0) return prev;
@@ -155,7 +156,7 @@ export default function Media() {
     if (ids.length === 0) return;
     const ok = await confirm({
       title: '批量删除媒体',
-      message: `确定删除选中的 ${ids.length} 个媒体文件吗?此操作不可撤销;仍被文章或头像引用的文件会被跳过。`,
+      message: `确定删除选中的 ${ids.length} 个媒体文件吗?此操作不可撤销；仍被文章或头像引用的文件会被跳过。`,
       confirmLabel: '删除',
       destructive: true,
     });
@@ -167,9 +168,9 @@ export default function Media() {
       const skipped = res?.skipped || [];
       const referenced = skipped.filter((s) => s?.reason === 'referenced');
       if (deleted.length > 0) toast.success(`已删除 ${deleted.length} 项`);
-      // not_found 说明别处已经删掉了,对用户不是新信息 —— 静默。
+      // not_found 说明别处已经删掉了，对用户不是新信息 —— 静默。
       if (referenced.length > 0) {
-        toast.error(`${referenced.length} 项被文章或头像引用,未删除`);
+        toast.error(`${referenced.length} 项被文章或头像引用，未删除`);
       }
       if (deleted.length === 0 && referenced.length === 0) {
         toast.info('没有文件被删除');
@@ -256,7 +257,7 @@ export default function Media() {
               松开即可上传
             </span>
           ) : (
-            <span className="a-muted">把图片拖到这里,或点右上角「上传」</span>
+            <span className="a-muted">把图片拖到这里，或点右上角「上传」</span>
           )}
         </div>
       </div>
@@ -283,7 +284,7 @@ export default function Media() {
           <div className="a-panel-body" style={{ textAlign: 'center', padding: '36px 20px' }}>
             <div style={{ marginBottom: 8 }}>媒体库还是空的</div>
             <div className="a-muted">
-              点右上角 <span className="a-kbd">上传</span> 或把图片拖到上面的区域,文章里就能用{' '}
+              点右上角 <span className="a-kbd">上传</span> 或把图片拖到上面的区域，文章里就能用{' '}
               <span className="a-num">::image{`{id="…"}`}::</span> 引用了。
             </div>
             <div className="a-muted" style={{ marginTop: 6 }}>
@@ -306,7 +307,7 @@ export default function Media() {
               key={m.id}
               item={m}
               selected={picked.has(m.id)}
-              // 选择模式下未选中的项淡出,让选中集一眼可读。
+              // 选择模式下未选中的项淡出，让选中集一眼可读。
               dimmed={picked.size > 0 && !picked.has(m.id)}
               onOpen={() => setDetailId(m.id)}
               onToggle={() => toggleOne(m.id)}
@@ -457,7 +458,7 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
   const blockerHint = !refs
     ? '加载引用…'
     : blocked
-      ? `仍被引用,无法删除:${[
+      ? `仍被引用，无法删除:${[
           refs.avatar ? '用作头像' : null,
           refs.posts.length > 0 ? `${refs.posts.length} 篇文章` : null,
         ].filter(Boolean).join('、')}`
@@ -551,7 +552,7 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
               onChange={(e) => setAlt(e.target.value)}
               maxLength={512}
               rows={3}
-              placeholder="描述这张图片,供读屏软件使用…"
+              placeholder="描述这张图片，供读屏软件使用…"
             />
             <span className="hint a-num">{alt.length}/512</span>
           </div>
@@ -649,13 +650,13 @@ function fmtBytes(n) {
 function fmtDate(s) {
   if (!s) return '—';
   try {
-    return new Date(s).toLocaleString();
+    return isoDateTime(s);
   } catch {
     return String(s);
   }
 }
 
-// 弹层外壳:admin.css 目前没有 modal 类,沿用 ui/ConfirmModal 的令牌内联写法。
+// 弹层外壳:admin.css 目前没有 modal 类，沿用 ui/ConfirmModal 的令牌内联写法。
 const modalPanel = {
   width: 'min(720px, 94vw)',
   maxHeight: '78vh',

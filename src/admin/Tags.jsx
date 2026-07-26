@@ -433,7 +433,7 @@ function Field({ label, children }) {
   );
 }
 
-// 只剩布局与色板小方块(没有对应的公共类)。
+// 只剩布局与色板小方块（没有对应的公共类）。
 const styles = {
   header: {
     display: 'flex',

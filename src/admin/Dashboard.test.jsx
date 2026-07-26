@@ -22,7 +22,7 @@ const KPIS = {
   pet: { conversations: 57, messages_last_7d: 214 },
 };
 
-// 8 天足够触发同比(末尾 vs 末尾往前第 8 格)。
+// 8 天足够触发同比（末尾 vs 末尾往前第 8 格）。
 const SERIES = Array.from({ length: 8 }, (_, i) => ({
   date: `2026-07-${String(19 + i).padStart(2, '0')}`,
   hits: i === 0 ? 100 : 120,
@@ -92,7 +92,7 @@ describe('Dashboard', () => {
     expect(screen.queryByTestId('dashboard-todo')).toBeNull();
   });
 
-  it('静态指标是可点击链接;缺 pet 字段时不渲染宠物格', async () => {
+  it('静态指标是可点击链接；缺 pet 字段时不渲染宠物格', async () => {
     renderDashboard();
     await waitFor(() => screen.getByTestId('dashboard-tile-posts'));
     expect(screen.getByTestId('dashboard-tile-posts')).toHaveAttribute('href', '/admin/posts');

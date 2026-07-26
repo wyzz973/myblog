@@ -199,7 +199,7 @@ export default function Projects() {
           <div style={styles.formGrid}>
             <input
               className="a-input"
-              placeholder="名称(唯一,建议短横线)"
+              placeholder="名称（唯一，建议短横线）"
               aria-label="项目名称"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -414,7 +414,7 @@ function Toggle({ on, onChange, disabled }) {
   );
 }
 
-// 布局 + 开关(设计系统尚无 switch 类,颜色一律取 admin.css 令牌)。
+// 布局 + 开关（设计系统尚无 switch 类，颜色一律取 admin.css 令牌）。
 const styles = {
   header: {
     display: 'flex',
@@ -565,7 +565,7 @@ function GithubImportModal({ existingNames, onPick, onClose }) {
   );
 }
 
-// 弹窗外壳:a-panel 提供底色/描边/圆角,这里只补尺寸与滚动。
+// 弹窗外壳:a-panel 提供底色/描边/圆角，这里只补尺寸与滚动。
 const ghStyles = {
   shell: {
     width: 'min(640px, 92vw)',

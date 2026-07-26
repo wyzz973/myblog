@@ -10,6 +10,7 @@ import { commentsApi } from '../api/comments.js';
 import { apiPet } from '../api/pet.js';
 import { activityApi } from '../api/activity.js';
 import SectionHead from './ui/SectionHead.jsx';
+import { fmtDate as isoDate, fmtDateTime as isoDateTime } from './dates.js';
 
 const LAST_SEEN_KEY = 'bl.admin.inbox.last_seen';
 const DISMISSED_KEY = 'bl.admin.inbox.dismissed';
@@ -299,7 +300,7 @@ function ago(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const ms = Date.now() - d.getTime();
-  if (ms < 0) return d.toLocaleString();
+  if (ms < 0) return isoDateTime(iso);
   const s = Math.floor(ms / 1000);
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
@@ -309,7 +310,7 @@ function ago(iso) {
   return `${Math.floor(h / 24)}d`;
 }
 
-// 只剩布局(grid / flex / 列表复位),视觉一律走 admin.css 类。
+// 只剩布局（grid / flex / 列表复位）,视觉一律走 admin.css 类。
 const styles = {
   grid: {
     display: 'grid',

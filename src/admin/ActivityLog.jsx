@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { activityApi } from '../api/activity.js';
 import SectionHead from './ui/SectionHead.jsx';
+import { fmtDate as isoDate, fmtDateTime as isoDateTime } from './dates.js';
 
 const PAGE_SIZE = 50;
 // Anchor types — a curated list of the most useful event categories.
@@ -287,7 +288,7 @@ function ago(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const ms = Date.now() - d.getTime();
-  if (ms < 0) return d.toLocaleString();
+  if (ms < 0) return isoDateTime(iso);
   const s = Math.floor(ms / 1000);
   if (s < 60) return `${s}s ago`;
   const m = Math.floor(s / 60);
@@ -296,10 +297,10 @@ function ago(iso) {
   if (h < 24) return `${h}h ago`;
   const days = Math.floor(h / 24);
   if (days < 30) return `${days}d ago`;
-  return d.toLocaleDateString();
+  return isoDate(iso);
 }
 
-// 只剩布局与两处无对应类的细节(单元格里的可点击文本、meta 折叠区)。
+// 只剩布局与两处无对应类的细节（单元格里的可点击文本、meta 折叠区）。
 const styles = {
   footer: { marginTop: 12, display: 'flex', justifyContent: 'center' },
   cellLink: {

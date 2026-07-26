@@ -9,7 +9,7 @@ import { postsApi } from '../api/posts.js';
 import { apiAdmin, getToken } from '../api/admin.js';
 import './admin.css';
 
-// 2026-07 重设计:分组不带编号(分组不是序列,编号不携带信息)。
+// 2026-07 重设计:分组不带编号（分组不是序列，编号不携带信息）。
 // key 只用于 testid / React key,label 是唯一的视觉标识。
 export const NAV_GROUPS = [
   {
@@ -103,7 +103,7 @@ function findCrumb(pathname) {
   return best ? ROUTE_INDEX[best] : null;
 }
 
-// 侧栏底部的 ASCII 宠物:待办多时睁眼盯着你,清空时打盹。
+// 侧栏底部的 ASCII 宠物:待办多时睁眼盯着你，清空时打盹。
 function petFace(pending) {
   return pending > 0 ? '( o.o )' : '( -.- )';
 }
@@ -115,12 +115,12 @@ export default function Layout() {
   const crumb = findCrumb(location.pathname);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  // 移动端 sidebar 抽屉;桌面 ≥768px 时一直展开。
+  // 移动端 sidebar 抽屉；桌面 ≥768px 时一直展开。
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   useEffect(() => { setMobileNavOpen(false); }, [location.pathname]);
   // Task 47/48: per-route actionable counters from /api/admin/dashboard.
   // Polled every 60s and refreshed on route change. statusline 也共享
-  // 这份数据(待审计数),所以保留完整 payload。
+  // 这份数据（待审计数）,所以保留完整 payload。
   const [dashboard, setDashboard] = useState(null);
   useEffect(() => {
     let alive = true;

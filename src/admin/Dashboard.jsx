@@ -4,6 +4,7 @@ import { apiAdmin } from '../api/admin.js';
 import { apiAnalytics } from '../api/analytics.js';
 import { activityApi } from '../api/activity.js';
 import SectionHead from './ui/SectionHead.jsx';
+import { fmtDate as isoDate, fmtDateTime as isoDateTime } from './dates.js';
 
 export default function Dashboard() {
   const [data, setData] = useState(null);
@@ -43,7 +44,7 @@ export default function Dashboard() {
         if (mounted) setTrend(res?.timeseries || null);
       })
       .catch(() => {
-        /* sparkline 是锦上添花,失败时静默留白 */
+        /* sparkline 是锦上添花，失败时静默留白 */
       });
     return () => {
       mounted = false;
@@ -122,7 +123,7 @@ function Sparkline({ series }) {
       viewBox={`0 0 ${W} ${FOOT}`}
       preserveAspectRatio="none"
       role="img"
-      aria-label={`近 ${pts.length} 天访问趋势,单日最高 ${max}`}
+      aria-label={`近 ${pts.length} 天访问趋势，单日最高 ${max}`}
     >
       <line x1="0" y1={BASE} x2={W} y2={BASE} stroke="var(--line)" strokeWidth="1" />
       <path d={area} fill="var(--acc)" fillOpacity="0.12" />
@@ -132,7 +133,7 @@ function Sparkline({ series }) {
   );
 }
 
-// 待处理行动。计数为 0 的卡不渲染,全为 0 时整行消失 —— 空状态本身
+// 待处理行动。计数为 0 的卡不渲染，全为 0 时整行消失 —— 空状态本身
 // 就是「没事要做」这条信息。
 function TodoRow({ d }) {
   const items = [
@@ -159,7 +160,7 @@ function TodoRow({ d }) {
       count: d.posts?.scheduled ?? 0,
       tone: 'blue',
       title: '定时发布',
-      hint: '到点自动上线,无需人工干预',
+      hint: '到点自动上线，无需人工干预',
       to: '/admin/posts',
       action: '查看',
     },
@@ -183,7 +184,7 @@ function TodoRow({ d }) {
   );
 }
 
-// 静态库存指标:不需要行动,只是「站点现在有多少东西」。
+// 静态库存指标:不需要行动，只是「站点现在有多少东西」。
 function QuietRow({ d }) {
   const items = [
     { key: 'posts', label: '已发布文章', value: d.posts?.published, to: '/admin/posts' },
@@ -279,7 +280,7 @@ function ago(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const ms = Date.now() - d.getTime();
-  if (ms < 0) return d.toLocaleString();
+  if (ms < 0) return isoDateTime(iso);
   const s = Math.floor(ms / 1000);
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
@@ -288,7 +289,7 @@ function ago(iso) {
   if (h < 24) return `${h}h`;
   const days = Math.floor(h / 24);
   if (days < 30) return `${days}d`;
-  return d.toLocaleDateString();
+  return isoDate(iso);
 }
 
 function greeting(now = new Date()) {
@@ -307,7 +308,7 @@ function todayLabel(now = new Date()) {
   return `${ymd} · ${WEEKDAYS[now.getDay()]}`;
 }
 
-// 今日 vs 上周同一天(序列末尾往前数 7 格)。序列不够长或基数为 0
+// 今日 vs 上周同一天（序列末尾往前数 7 格）。序列不够长或基数为 0
 // 时返回 null,不显示同比 —— 除以 0 得不出有意义的百分比。
 function deltaPct(series) {
   if (!Array.isArray(series) || series.length < 8) return null;

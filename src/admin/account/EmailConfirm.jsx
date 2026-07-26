@@ -51,7 +51,7 @@ export default function EmailConfirm() {
   }, [token]);
 
   return (
-    // 这页在 Layout 之外,借 .admin-shell 拿到令牌和无衬线字体。
+    // 这页在 Layout 之外，借 .admin-shell 拿到令牌和无衬线字体。
     <div className="admin-shell" style={shellStyle} data-testid="email-confirm-page">
       <section className="a-panel" style={cardStyle}>
         <div className="a-panel-head">

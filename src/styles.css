@@ -1,5 +1,8 @@
 /* Tokens + base styles for wangyang.dev */
 :root {
+  /* 站点只有深色主题;声明 color-scheme 让浏览器把原生滚动条/
+     表单控件按深色渲染,否则在深色背景上是一条刺眼的白色轨道。 */
+  color-scheme: dark;
   /* dark (default) */
   --bg: #0a0b0d;
   --bg-2: #111318;

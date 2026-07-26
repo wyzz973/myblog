@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiPet } from '../../api/pet.js';
+import { fmtDateTime as isoDateTime } from '../dates.js';
 
 // Sidebar block on the conversation detail page surfacing the
 // pet_visitor_profile row for one visitor — owner needs to see what
@@ -95,7 +96,7 @@ export default function VisitorProfileSidebar({ profile, visitorHash, onMutated 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="a-num" style={{ flex: 1 }}>
               {profile.proactive_muted_until
-                ? new Date(profile.proactive_muted_until).toLocaleString()
+                ? isoDateTime(profile.proactive_muted_until)
                 : '—'}
             </span>
             {muted && (
@@ -186,7 +187,7 @@ function fmtAgo(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const ms = Date.now() - d.getTime();
-  if (ms < 0) return d.toLocaleString();
+  if (ms < 0) return isoDateTime(iso);
   const s = Math.floor(ms / 1000);
   if (s < 60) return `${s}s ago`;
   const m = Math.floor(s / 60);

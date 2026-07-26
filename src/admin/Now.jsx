@@ -159,7 +159,7 @@ export default function Now() {
         <div className="a-panel-body">
           <textarea
             className="a-textarea"
-            placeholder="正文(支持 Markdown)…"
+            placeholder="正文（支持 Markdown）…"
             aria-label="近况正文"
             value={draft.body_md}
             onChange={(e) => setDraft({ ...draft, body_md: e.target.value })}
@@ -169,7 +169,7 @@ export default function Now() {
           <div style={styles.metaGrid}>
             <input
               className="a-input"
-              placeholder="在听(例:歌手 —— 曲名)"
+              placeholder="在听（例:歌手 —— 曲名）"
               aria-label="在听"
               value={draft.listening}
               onChange={(e) => setDraft({ ...draft, listening: e.target.value })}
@@ -177,7 +177,7 @@ export default function Now() {
             />
             <input
               className="a-input"
-              placeholder="在读(例:书名)"
+              placeholder="在读（例:书名）"
               aria-label="在读"
               value={draft.reading}
               onChange={(e) => setDraft({ ...draft, reading: e.target.value })}
@@ -361,7 +361,7 @@ function Toggle({ on, onChange, disabled }) {
   );
 }
 
-// 布局 + 开关 + 「当前」条目的高亮描边(其余一律走 admin.css 类)。
+// 布局 + 开关 + 「当前」条目的高亮描边（其余一律走 admin.css 类）。
 const styles = {
   metaGrid: {
     display: 'grid',

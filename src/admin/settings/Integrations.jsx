@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiIntegrations } from '../../api/integrations.js';
 import { apiPet } from '../../api/pet.js';
+import { fmtDateTime as isoDateTime } from '../dates.js';
 
 const PROVIDERS = [
   {
@@ -132,7 +133,7 @@ function ProviderOrderBar() {
     <section className="a-panel" style={{ marginBottom: 14 }} data-testid="provider-order-bar">
       <div className="a-panel-head">
         <b>调用优先级</b>
-        <span className="a-muted">宠物对话依次尝试各 provider;越靠前,优先级越高。</span>
+        <span className="a-muted">宠物对话依次尝试各 provider;越靠前，优先级越高。</span>
       </div>
       <div className="a-panel-body">
         {loading && <div className="a-muted">加载中…</div>}
@@ -251,7 +252,7 @@ function GithubCard() {
       });
       setData(res);
       setToken('');
-      setNotice('已保存,并已触发首次同步。');
+      setNotice('已保存，并已触发首次同步。');
     } catch (err) {
       setError(err?.detail || err?.message || '保存失败');
     } finally {
@@ -307,7 +308,7 @@ function GithubCard() {
                 type="password"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={data?.username ? '已保存,重新输入可更新' : 'ghp_...'}
+                placeholder={data?.username ? '已保存，重新输入可更新' : 'ghp_...'}
                 autoComplete="new-password"
                 required
               />
@@ -441,13 +442,13 @@ function AnthropicCard() {
                 type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder={data?.model ? '已保存,重新输入可更新' : 'sk-ant-...'}
+                placeholder={data?.model ? '已保存，重新输入可更新' : 'sk-ant-...'}
                 autoComplete="new-password"
                 required
               />
             </div>
             <div className="a-field">
-              <label htmlFor="anthropic-model">模型(可选)</label>
+              <label htmlFor="anthropic-model">模型（可选）</label>
               <input
                 id="anthropic-model"
                 className="a-input mono"
@@ -582,14 +583,14 @@ function ProviderCard({ provider }) {
                 type="password"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={data?.configured ? '已保存,重新输入可更新' : provider.tokenPlaceholder}
+                placeholder={data?.configured ? '已保存，重新输入可更新' : provider.tokenPlaceholder}
                 autoComplete="new-password"
                 required
               />
             </div>
             <div className="a-field">
               <label htmlFor={`${provider.name}-model`}>
-                {provider.modelRequired ? '模型 / Endpoint ID' : '模型(可选)'}
+                {provider.modelRequired ? '模型 / Endpoint ID' : '模型（可选）'}
               </label>
               <input
                 id={`${provider.name}-model`}
@@ -674,7 +675,7 @@ function StatusRow({ connected, status, lastAt, error }) {
   );
 }
 
-// admin.css 还没有「成功/提示」条的公共类,先用令牌拼一个本地样式。
+// admin.css 还没有「成功/提示」条的公共类，先用令牌拼一个本地样式。
 function Notice({ children }) {
   return <div style={noticeStyle}>{children}</div>;
 }
@@ -682,8 +683,7 @@ function Notice({ children }) {
 function fmtDate(iso) {
   if (!iso) return '—';
   try {
-    const d = new Date(iso);
-    return d.toLocaleString();
+    return isoDateTime(iso);
   } catch {
     return iso;
   }

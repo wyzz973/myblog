@@ -318,12 +318,10 @@ export default function PostEditor({ id, onClose, onSaved }) {
                 {' · '}
               </>
             )}
-            带 YAML Frontmatter 的 Markdown 源文,保存时走后端导入流程
             <span
               data-testid="editor-word-count"
-              title="字数 / 阅读时长(前端实时估算,与后端 compute_derived 一致)"
+              title="字数 / 阅读时长（前端实时估算，与后端 compute_derived 一致）"
             >
-              {' · '}
               <span className="a-num">{wcStats.total.toLocaleString()}</span> 字 ·{' '}
               <span className="a-num">{wcStats.read}</span> min 阅读
             </span>
@@ -591,7 +589,7 @@ function ToggleField({ name, checked, onChange }) {
   );
 }
 
-// 状态 / 开关的中文文案。frontmatter 里存的仍是英文枚举值,只有 UI 换皮。
+// 状态 / 开关的中文文案。frontmatter 里存的仍是英文枚举值，只有 UI 换皮。
 const STATUS_LABELS = { published: '已发布', draft: '草稿', scheduled: '定时' };
 const STATUS_PILL = {
   published: { cls: 'ok', label: '已发布' },
@@ -627,114 +625,109 @@ function BlockRenderer({ blocks }) {
   );
 }
 
+// body_json 的真实块结构与公开站 Reader.jsx 一致:
+//   块:  { t: 'h1'|'h2'|'h3'|'h4'|'code'|'quote'|'ul'|'ol'|'table'|'hr'|其他→段落,
+//          c: 纯文本, inline?: 行内节点, items?/header?/rows?/align? }
+//   行内:{ kind: 'text'|'code'|'b'|'i'|'a', s?, children?, href? }
 function Block({ block }) {
-  const t = block.type;
-  switch (t) {
-    case 'heading': {
-      const level = Math.min(Math.max(block.level || 2, 1), 6);
-      const Tag = `h${level}`;
-      return (
-        <Tag style={blockStyles.heading}>
-          {renderInlines(block.children)}
-        </Tag>
-      );
-    }
-    case 'paragraph':
-      return <p style={blockStyles.p}>{renderInlines(block.children)}</p>;
-    case 'list':
-    case 'unordered_list':
-    case 'ordered_list': {
-      const ordered = block.ordered === true || t === 'ordered_list';
-      const Tag = ordered ? 'ol' : 'ul';
-      return (
-        <Tag style={blockStyles.list}>
-          {(block.items || []).map((item, i) => (
-            <li key={i}>{renderInlines(item.children || item)}</li>
-          ))}
-        </Tag>
-      );
+  const b = block;
+  const content = () => (b.inline ? renderInlines(b.inline) : b.c);
+  switch (b.t) {
+    case 'h1':
+    case 'h2':
+    case 'h3':
+    case 'h4': {
+      const Tag = b.t;
+      return <Tag style={blockStyles.heading}>{content()}</Tag>;
     }
     case 'code':
-    case 'fenced_code':
-    case 'block_code':
       return (
         <pre className="a-panel" style={blockStyles.code}>
-          <code>{block.text || block.raw || ''}</code>
+          <code>{b.c || ''}</code>
         </pre>
       );
     case 'quote':
-    case 'block_quote':
+      return <blockquote style={blockStyles.quote}>{content()}</blockquote>;
+    case 'ul':
+    case 'ol': {
+      const Tag = b.t;
       return (
-        <blockquote style={blockStyles.quote}>
-          {(block.children || []).map((c, i) => (
-            <Block key={i} block={c} />
+        <Tag style={blockStyles.list}>
+          {(b.items || []).map((it, i) => (
+            <li key={i}>{it.inline ? renderInlines(it.inline) : it.c}</li>
           ))}
-        </blockquote>
+        </Tag>
       );
-    case 'thematic_break':
+    }
+    case 'table':
+      return (
+        <div style={blockStyles.tableWrap}>
+          <table className="a-table">
+            {b.header && b.header.length > 0 && (
+              <thead>
+                <tr>
+                  {b.header.map((h, i) => (
+                    <th key={i} style={{ textAlign: (b.align && b.align[i]) || 'left' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {(b.rows || []).map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci} style={{ textAlign: (b.align && b.align[ci]) || 'left' }}>{cell}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
     case 'hr':
       return <hr className="a-divider" style={blockStyles.hr} />;
-    case 'image':
-      return (
-        <img
-          src={block.src || block.url}
-          alt={block.alt || ''}
-          style={blockStyles.img}
-        />
-      );
     default:
+      // 未知块型按段落渲染纯文本；真拿不出文本才落 JSON,作者至少能看到内容。
+      if (b.c != null || b.inline) return <p style={blockStyles.p}>{content()}</p>;
       return (
         <pre className="a-panel" style={blockStyles.unknown}>
-          {JSON.stringify(block, null, 2)}
+          {JSON.stringify(b, null, 2)}
         </pre>
       );
   }
 }
 
-function renderInlines(children) {
-  if (!children) return null;
-  if (typeof children === 'string') return children;
-  if (!Array.isArray(children)) return String(children);
-  return children.map((c, i) => {
+function renderInlines(items) {
+  if (!items) return null;
+  if (typeof items === 'string') return items;
+  if (!Array.isArray(items)) return String(items);
+  return items.map((c, i) => {
     if (typeof c === 'string') return <span key={i}>{c}</span>;
-    if (!c || !c.type) return null;
-    switch (c.type) {
+    if (!c || !c.kind) return null;
+    switch (c.kind) {
       case 'text':
-        return <span key={i}>{c.text || ''}</span>;
-      case 'strong':
-        return <strong key={i}>{renderInlines(c.children)}</strong>;
-      case 'emphasis':
-      case 'em':
-        return <em key={i}>{renderInlines(c.children)}</em>;
-      case 'codespan':
+        return <span key={i}>{c.s || ''}</span>;
       case 'code':
         return (
-          <code key={i} style={blockStyles.codespan}>
-            {c.text || c.raw || ''}
-          </code>
+          <code key={i} style={blockStyles.codespan}>{c.s || ''}</code>
         );
-      case 'link':
+      case 'b':
+        return <strong key={i}>{renderInlines(c.children)}</strong>;
+      case 'i':
+        return <em key={i}>{renderInlines(c.children)}</em>;
+      case 'a':
         return (
-          <a key={i} href={c.url || c.href} className="a-link">
-            {renderInlines(c.children) || c.text}
+          <a key={i} href={c.href} className="a-link" target="_blank" rel="noopener noreferrer">
+            {renderInlines(c.children)}
           </a>
         );
-      case 'image':
-        return (
-          <img
-            key={i}
-            src={c.src || c.url}
-            alt={c.alt || ''}
-            style={blockStyles.img}
-          />
-        );
       default:
-        return <span key={i}>{c.text || ''}</span>;
+        return <span key={i}>{c.s || ''}</span>;
     }
   });
 }
 
-// 只保留布局(排布/间距/尺寸)。颜色、字体、边框、圆角一律走 a-* 类与
+// 只保留布局（排布/间距/尺寸）。颜色、字体、边框、圆角一律走 a-* 类与
 // admin.css 的令牌。
 const styles = {
   header: {
@@ -792,8 +785,8 @@ const styles = {
   },
 };
 
-// 预览区渲染的是文章正文,不是后台控件:排版靠 UA 默认 + 布局内联,
-// 代码块/行内码用浏览器默认等宽字体,链接用 .a-link。
+// 预览区渲染的是文章正文，不是后台控件:排版靠 UA 默认 + 布局内联,
+// 代码块/行内码用浏览器默认等宽字体，链接用 .a-link。
 const blockStyles = {
   heading: { margin: '14px 0 8px' },
   p: { margin: '8px 0', lineHeight: 1.6 },
@@ -803,5 +796,6 @@ const blockStyles = {
   quote: { margin: '8px 0', padding: '0 12px' },
   hr: { margin: '14px 0' },
   img: { maxWidth: '100%' },
+  tableWrap: { margin: '10px 0', overflowX: 'auto' },
   unknown: { padding: '6px 8px', overflow: 'auto' },
 };

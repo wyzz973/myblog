@@ -4,6 +4,7 @@ import { apiPet } from '../../api/pet.js';
 import VisitorProfileSidebar from './VisitorProfileSidebar.jsx';
 import SectionHead from '../ui/SectionHead.jsx';
 import { useConfirm, useToast } from '../ui/UIProvider.jsx';
+import { fmtDateTime as isoDateTime } from '../dates.js';
 
 export default function PetConversationDetail() {
   const { visitorHash } = useParams();
@@ -155,7 +156,7 @@ function Message({ m }) {
     <article className="a-panel">
       <div className="a-panel-head">
         <span className="a-num" style={{ color: 'var(--ink3)' }}>
-          {new Date(m.created_at).toLocaleString()}
+          {isoDateTime(m.created_at)}
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="a-pill neutral"><i />{m.mode}</span>

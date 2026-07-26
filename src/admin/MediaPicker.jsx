@@ -148,7 +148,7 @@ export default function MediaPicker({
   );
 }
 
-// 弹层外壳:admin.css 目前没有 modal 类,沿用 ui/ConfirmModal 的令牌内联写法。
+// 弹层外壳:admin.css 目前没有 modal 类，沿用 ui/ConfirmModal 的令牌内联写法。
 const modalPanel = {
   width: 'min(720px, 94vw)',
   maxHeight: '80vh',

@@ -10,7 +10,7 @@ import SectionHead from './ui/SectionHead.jsx';
 
 const THEME_FIELDS = [
   { key: 'accent_color', label: '主色', hint: '品牌主色 —— 按钮、圆点、焦点环' },
-  { key: 'accent2_color', label: '辅色', hint: '次级强调色(如琥珀色标签)' },
+  { key: 'accent2_color', label: '辅色', hint: '次级强调色（如琥珀色标签）' },
   { key: 'violet_color', label: '紫色', hint: '#ai / #ml 标签的色调' },
   { key: 'danger_color', label: '危险色', hint: '破坏性操作、错误边框' },
 ];
@@ -100,7 +100,7 @@ export default function Site() {
     <div data-testid="theme-page">
       <SectionHead
         title="主题"
-        lead="调整公开站点的 OKLCH 颜色变量。每个色相用 L / C / H 滑块控制,也可直接粘贴 oklch() 字符串;预览块实时反映改动。"
+        lead="调整公开站点的 OKLCH 颜色变量。每个色相用 L / C / H 滑块控制，也可直接粘贴 oklch() 字符串；预览块实时反映改动。"
       />
 
       <form onSubmit={save}>
