@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiAdmin } from '../api/admin.js';
+import { apiAnalytics } from '../api/analytics.js';
 import { activityApi } from '../api/activity.js';
 import SectionHead from './ui/SectionHead.jsx';
 
@@ -8,6 +9,9 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // 近 30 天按日 hits,只供英雄条的 sparkline 与同比使用。
+  // 拿不到就不画 —— 宁可留白也不编数据。
+  const [trend, setTrend] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -31,34 +35,191 @@ export default function Dashboard() {
     };
   }, []);
 
-  if (loading) return <div style={styles.muted}>loading dashboard…</div>;
-  if (error) return <div style={styles.error}>error: {error}</div>;
-  if (!data) return <div style={styles.muted}>no data</div>;
+  useEffect(() => {
+    let mounted = true;
+    apiAnalytics
+      .bundle('30d')
+      .then((res) => {
+        if (mounted) setTrend(res?.timeseries || null);
+      })
+      .catch(() => {
+        /* sparkline 是锦上添花,失败时静默留白 */
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
-  const tiles = buildTiles(data);
+  if (loading) return <div className="a-muted">正在加载仪表盘…</div>;
+  if (error) return <div className="a-error">错误:{error}</div>;
+  if (!data) return <div className="a-muted">暂无数据</div>;
 
   return (
     <div>
-      <header style={styles.header}>
-        <SectionHead
-          n="01"
-          title="./dashboard"
-          lead="站点活动快照"
-        />
-      </header>
-      <div style={styles.grid}>
-        {tiles.map((t) => (
-          <Card
-            key={t.key}
-            title={t.title}
-            headline={t.headline}
-            subs={t.subs}
-            to={t.to}
-            testid={`dashboard-tile-${t.key}`}
-          />
-        ))}
-      </div>
+      <SectionHead title={greeting()} lead={todayLabel()} />
+      <Hero d={data} trend={trend} />
+      <TodoRow d={data} />
+      <QuietRow d={data} />
       <RecentActivity />
+    </div>
+  );
+}
+
+function Hero({ d, trend }) {
+  const delta = deltaPct(trend);
+  return (
+    <section className="a-hero" data-testid="dashboard-hero">
+      <div>
+        <div className="a-hero-label">今日访问</div>
+        <div className="a-hero-big" data-testid="dashboard-tile-hits">
+          {fmt(d.hits?.today)}
+        </div>
+        {delta && (
+          <div className="a-hero-delta" data-testid="dashboard-hits-delta">
+            较上周同日 <span className="a-num">{delta}</span>
+          </div>
+        )}
+      </div>
+      <div className="a-hero-spark" data-testid="dashboard-spark">
+        <Sparkline series={trend} />
+      </div>
+      <div className="a-hero-side">
+        <div className="row">
+          <span>近 7 天</span>
+          <b>{fmt(d.hits?.last_7d)}</b>
+        </div>
+        <div className="row">
+          <span>近 30 天</span>
+          <b>{fmt(d.hits?.last_30d)}</b>
+        </div>
+        <div className="row" data-testid="dashboard-tile-likes">
+          <span>点赞累计</span>
+          <b>{fmt(d.likes?.total)}</b>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// 近 30 天访问趋势:面积折线 + 终点圆点。viewBox 与设计稿一致,
+// 基线 y=60,数据带压在 [8, 60],面积收到 y=76。
+function Sparkline({ series }) {
+  const pts = (series || []).map((p) => Number(p?.hits ?? 0));
+  if (pts.length < 2) return null;
+  const W = 560;
+  const TOP = 8;
+  const BASE = 60;
+  const FOOT = 76;
+  const max = Math.max(1, ...pts);
+  const step = W / (pts.length - 1);
+  const round = (n) => Math.round(n * 10) / 10;
+  const xy = pts.map((v, i) => [round(i * step), round(BASE - (v / max) * (BASE - TOP))]);
+  const line = xy.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
+  const area = `${line} L${W},${FOOT} L0,${FOOT} Z`;
+  const [lastX, lastY] = xy[xy.length - 1];
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${FOOT}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`近 ${pts.length} 天访问趋势,单日最高 ${max}`}
+    >
+      <line x1="0" y1={BASE} x2={W} y2={BASE} stroke="var(--line)" strokeWidth="1" />
+      <path d={area} fill="var(--acc)" fillOpacity="0.12" />
+      <path d={line} fill="none" stroke="var(--acc)" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx={lastX} cy={lastY} r="3.5" fill="var(--acc)" />
+    </svg>
+  );
+}
+
+// 待处理行动。计数为 0 的卡不渲染,全为 0 时整行消失 —— 空状态本身
+// 就是「没事要做」这条信息。
+function TodoRow({ d }) {
+  const items = [
+    {
+      key: 'comments',
+      count: d.comments?.pending ?? 0,
+      tone: 'amber',
+      title: '评论待审核',
+      hint: '审核通过后才会在公开页出现',
+      to: '/admin/comments',
+      action: '去审核',
+    },
+    {
+      key: 'drafts',
+      count: d.posts?.draft ?? 0,
+      tone: 'amber',
+      title: '草稿未完成',
+      hint: '写完就可以发布',
+      to: '/admin/posts',
+      action: '去完成',
+    },
+    {
+      key: 'scheduled',
+      count: d.posts?.scheduled ?? 0,
+      tone: 'blue',
+      title: '定时发布',
+      hint: '到点自动上线,无需人工干预',
+      to: '/admin/posts',
+      action: '查看',
+    },
+  ].filter((it) => it.count > 0);
+
+  if (items.length === 0) return null;
+
+  return (
+    <div className="a-todo-row" data-testid="dashboard-todo">
+      {items.map((it) => (
+        <div className="a-todo-card" key={it.key} data-testid={`dashboard-todo-${it.key}`}>
+          <div className={`a-todo-num ${it.tone}`}>{it.count}</div>
+          <div className="a-todo-body">
+            <b>{it.title}</b>
+            <span>{it.hint}</span>
+          </div>
+          <Link to={it.to} className="a-btn sm">{it.action}</Link>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// 静态库存指标:不需要行动,只是「站点现在有多少东西」。
+function QuietRow({ d }) {
+  const items = [
+    { key: 'posts', label: '已发布文章', value: d.posts?.published, to: '/admin/posts' },
+    { key: 'media', label: '媒体文件', value: d.media?.count, to: '/admin/media' },
+    { key: 'comments', label: '评论总数', value: d.comments?.total, to: '/admin/comments' },
+    // Task 57: 老部署 / 测试没有 pet 字段时整格隐藏。
+    ...(d.pet
+      ? [
+        {
+          key: 'pet',
+          label: '宠物对话',
+          value: d.pet.conversations,
+          to: '/admin/pet?tab=conversations',
+        },
+        {
+          key: 'pet-messages',
+          label: '宠物消息 / 7 天',
+          value: d.pet.messages_last_7d,
+          to: '/admin/pet?tab=conversations',
+        },
+      ]
+      : []),
+  ];
+  return (
+    <div className="a-quiet-row">
+      {items.map((it) => (
+        <Link
+          key={it.key}
+          to={it.to}
+          className="a-quiet"
+          data-testid={`dashboard-tile-${it.key}`}
+        >
+          <span>{it.label}</span>
+          <b>{fmt(it.value)}</b>
+        </Link>
+      ))}
     </div>
   );
 }
@@ -91,42 +252,25 @@ function RecentActivity() {
   }, []);
 
   return (
-    <section style={styles.activitySection} data-testid="dashboard-activity">
-      <div style={styles.activityHead}>
-        <div style={styles.activityHeadLeft}>
-          <span style={styles.activityHeadN}>01</span>
-          <span style={styles.activityHeadSlash}>/</span>
-          <span style={styles.activityHeadTitle}>最近活动</span>
-        </div>
-        <Link to="/admin/activity-log" style={styles.activityMore}>
-          查看全部 →
-        </Link>
+    <section className="a-panel" data-testid="dashboard-activity">
+      <div className="a-panel-head">
+        <b>最近活动</b>
+        <Link to="/admin/activity-log">查看全部 →</Link>
       </div>
-      {error && <div style={styles.activityError}>! {error}</div>}
-      {!error && (
-        <ul style={styles.activityList}>
-          {loading && rows.length === 0 ? (
-            <li style={styles.activityMuted}>loading…</li>
-          ) : rows.length === 0 ? (
-            <li style={styles.activityMuted}>[ 暂无事件 ]</li>
-          ) : (
-            rows.map((it) => (
-              <li key={it.id} style={styles.activityRow}>
-                <span style={styles.activityType}>{it.type}</span>
-                <span style={styles.activitySep}>·</span>
-                <span style={styles.activityActor}>{it.actor || '—'}</span>
-                {it.target && (
-                  <>
-                    <span style={styles.activitySep}>·</span>
-                    <span style={styles.activityTarget}>{it.target}</span>
-                  </>
-                )}
-                <span style={styles.activityAgo}>{ago(it.created_at)}</span>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
+      {error && <div className="a-error">{error}</div>}
+      {!error && loading && rows.length === 0 && <div className="a-empty">加载中…</div>}
+      {!error && !loading && rows.length === 0 && <div className="a-empty">暂无事件</div>}
+      {!error
+        && rows.map((it) => (
+          <div className="a-act-row" key={it.id}>
+            <span className="a-act-type">{it.type}</span>
+            <span className="a-act-what">
+              <em>{it.actor || '—'}</em>
+              {it.target ? ` ${it.target}` : ''}
+            </span>
+            <span className="a-act-ago">{ago(it.created_at)}</span>
+          </div>
+        ))}
     </section>
   );
 }
@@ -147,59 +291,31 @@ function ago(iso) {
   return d.toLocaleDateString();
 }
 
-function buildTiles(d) {
-  return [
-    {
-      key: 'hits',
-      title: 'Hits today',
-      headline: fmt(d.hits?.today),
-      subs: [
-        ['last 7d', fmt(d.hits?.last_7d)],
-        ['last 30d', fmt(d.hits?.last_30d)],
-      ],
-      to: '/admin/analytics',
-    },
-    {
-      key: 'likes',
-      title: 'Likes total',
-      headline: fmt(d.likes?.total),
-      subs: [['last 7d', fmt(d.likes?.last_7d)]],
-      to: '/admin/analytics',
-    },
-    {
-      key: 'comments',
-      title: 'Comments',
-      headline: fmt(d.comments?.total),
-      subs: [['pending', fmt(d.comments?.pending)]],
-      to: '/admin/comments',
-    },
-    {
-      key: 'posts',
-      title: 'Posts published',
-      headline: fmt(d.posts?.published),
-      subs: [
-        ['draft', fmt(d.posts?.draft)],
-        ['scheduled', fmt(d.posts?.scheduled)],
-      ],
-      to: '/admin/posts',
-    },
-    {
-      key: 'media',
-      title: 'Media items',
-      headline: fmt(d.media?.count),
-      subs: [],
-      to: '/admin/media',
-    },
-    // Task 57: pet helper traffic. Hidden when the field is missing
-    // (older deploys / tests) — keeps existing snapshots stable.
-    ...(d.pet ? [{
-      key: 'pet',
-      title: 'Pet conversations',
-      headline: fmt(d.pet.conversations),
-      subs: [['msgs / 7d', fmt(d.pet.messages_last_7d)]],
-      to: '/admin/pet?tab=conversations',
-    }] : []),
-  ];
+function greeting(now = new Date()) {
+  const h = now.getHours();
+  if (h < 6) return '夜深了';
+  if (h < 12) return '早上好';
+  if (h < 18) return '下午好';
+  return '晚上好';
+}
+
+const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+function todayLabel(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${ymd} · ${WEEKDAYS[now.getDay()]}`;
+}
+
+// 今日 vs 上周同一天(序列末尾往前数 7 格)。序列不够长或基数为 0
+// 时返回 null,不显示同比 —— 除以 0 得不出有意义的百分比。
+function deltaPct(series) {
+  if (!Array.isArray(series) || series.length < 8) return null;
+  const today = Number(series[series.length - 1]?.hits ?? 0);
+  const prev = Number(series[series.length - 8]?.hits ?? 0);
+  if (!prev) return null;
+  const pct = Math.round(((today - prev) / prev) * 100);
+  return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 
 function fmt(v) {
@@ -208,162 +324,4 @@ function fmt(v) {
   return String(v);
 }
 
-function Card({ title, headline, subs, to, testid }) {
-  // Task 65: 卡片可点击 → 跳到对应模块。无 `to` 时降级为 div。
-  const inner = (
-    <>
-      <div style={styles.cardTitle}>{title}</div>
-      <div style={styles.headline}>{headline}</div>
-      {subs && subs.length > 0 && (
-        <div style={styles.subRow}>
-          {subs.map(([label, value]) => (
-            <div key={label} style={styles.subItem}>
-              <span style={styles.subLabel}>{label}</span>
-              <span style={styles.subValue}>{value}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
-  if (to) {
-    return (
-      <Link to={to} style={{ ...styles.card, ...styles.cardLink }} data-testid={testid}>
-        {inner}
-      </Link>
-    );
-  }
-  return <div style={styles.card} data-testid={testid}>{inner}</div>;
-}
-
-const styles = {
-  header: { marginBottom: 18 },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-    gap: 14,
-  },
-  card: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '14px 16px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-    minHeight: 120,
-  },
-  cardLink: {
-    textDecoration: 'none', color: 'inherit', cursor: 'pointer',
-    transition: 'border-color 120ms',
-  },
-  cardTitle: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  headline: {
-    fontSize: 32,
-    fontWeight: 600,
-    color: 'var(--accent)',
-    lineHeight: 1.1,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  subRow: {
-    display: 'flex',
-    gap: 14,
-    marginTop: 'auto',
-    paddingTop: 6,
-    borderTop: '1px dashed var(--line)',
-    fontSize: 11,
-  },
-  subItem: { display: 'flex', flexDirection: 'column' },
-  subLabel: { color: 'var(--fg-4)', textTransform: 'lowercase' },
-  subValue: { color: 'var(--fg-2)', fontVariantNumeric: 'tabular-nums' },
-  muted: { color: 'var(--fg-3)', fontSize: 12 },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-  },
-  activitySection: {
-    marginTop: 24,
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    background: 'var(--bg-2)',
-    overflow: 'hidden',
-  },
-  activityHead: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '10px 14px',
-    borderBottom: '1px solid var(--line)',
-    background: 'var(--bg)',
-  },
-  activityHeadLeft: { display: 'flex', alignItems: 'baseline', gap: 6 },
-  activityHeadN: {
-    color: 'var(--accent)',
-    fontSize: 9,
-    letterSpacing: '0.12em',
-    fontWeight: 600,
-  },
-  activityHeadSlash: { color: 'var(--fg-4)', fontSize: 11 },
-  activityHeadTitle: {
-    color: 'var(--fg-2)',
-    fontSize: 11,
-    letterSpacing: '0.06em',
-  },
-  activityMore: {
-    color: 'var(--fg-3)',
-    fontSize: 11,
-    textDecoration: 'none',
-    letterSpacing: '0.04em',
-  },
-  activityList: {
-    margin: 0,
-    padding: 0,
-    listStyle: 'none',
-    fontSize: 11,
-  },
-  activityRow: {
-    display: 'grid',
-    gridTemplateColumns: 'minmax(140px, max-content) 8px minmax(120px, 1fr) 8px minmax(0, 2fr) max-content',
-    alignItems: 'baseline',
-    gap: 6,
-    padding: '7px 14px',
-    borderBottom: '1px solid var(--line)',
-    color: 'var(--fg-2)',
-    fontVariantNumeric: 'tabular-nums',
-  },
-  activityType: { color: 'var(--fg)' },
-  activityActor: { color: 'var(--fg-2)' },
-  activityTarget: {
-    color: 'var(--fg-3)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  activitySep: { color: 'var(--fg-4)' },
-  activityAgo: {
-    color: 'var(--fg-4)',
-    textAlign: 'right',
-  },
-  activityMuted: {
-    padding: '14px 16px',
-    color: 'var(--fg-4)',
-    fontSize: 12,
-    fontStyle: 'italic',
-    listStyle: 'none',
-  },
-  activityError: {
-    color: 'var(--danger)',
-    fontSize: 11,
-    padding: '10px 14px',
-  },
-};
+export { greeting, todayLabel, deltaPct };

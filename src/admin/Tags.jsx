@@ -142,140 +142,145 @@ export default function Tags() {
 
   return (
     <div>
-      <header style={styles.header}>
-        <div style={{ flex: 1 }}>
+      <div style={styles.header}>
+        <div style={{ flex: 1, minWidth: 200 }}>
           <SectionHead
             n="02"
-            title="./tags"
+            title="标签"
             count={loading ? '加载中…' : `${items.length} 个标签`}
           />
         </div>
         {!newDraft && (
           <button
             type="button"
-            style={styles.btnPrimary}
+            className="a-btn primary"
             onClick={() => setNewDraft({ ...DEFAULT_NEW })}
           >
-            + new tag
+            新建标签
           </button>
         )}
-      </header>
+      </div>
 
-      {error && <div style={styles.error}>! {error}</div>}
+      {error && <div className="a-error" style={{ marginBottom: 14 }}>{error}</div>}
 
       {newDraft && (
-        <div style={styles.newRow}>
-          <div style={styles.colHead}>new tag</div>
-          <div style={styles.fieldGrid}>
-            <Field label="slug">
-              <input
-                style={styles.input}
-                value={newDraft.slug}
-                onChange={(e) => setNewDraft({ ...newDraft, slug: e.target.value })}
-                placeholder="my-tag"
-              />
-            </Field>
-            <Field label="name">
-              <input
-                style={styles.input}
-                value={newDraft.name}
-                onChange={(e) => setNewDraft({ ...newDraft, name: e.target.value })}
-                placeholder="Display name"
-              />
-            </Field>
-            <Field label="color">
-              <input
-                type="color"
-                style={styles.colorInput}
-                value={newDraft.color}
-                onChange={(e) => setNewDraft({ ...newDraft, color: e.target.value })}
-              />
-            </Field>
-            <Field label="sort_order">
-              <input
-                type="number"
-                style={styles.input}
-                value={newDraft.sort_order}
-                onChange={(e) =>
-                  setNewDraft({ ...newDraft, sort_order: Number(e.target.value) || 0 })
-                }
-              />
-            </Field>
-          </div>
-          <div style={styles.rowBtns}>
-            <button
-              type="button"
-              style={styles.btnGhost}
-              onClick={() => setNewDraft(null)}
-              disabled={busy}
-            >
-              cancel
-            </button>
-            <button
-              type="button"
-              style={styles.btnPrimary}
-              onClick={createNew}
-              disabled={busy}
-            >
-              {busy ? 'creating…' : 'create →'}
-            </button>
+        <div className="a-panel" style={{ marginBottom: 14 }}>
+          <div className="a-panel-head"><b>新建标签</b></div>
+          <div className="a-panel-body">
+            <div style={styles.fieldGrid}>
+              <Field label="slug">
+                <input
+                  className="a-input mono"
+                  value={newDraft.slug}
+                  onChange={(e) => setNewDraft({ ...newDraft, slug: e.target.value })}
+                  placeholder="my-tag"
+                />
+              </Field>
+              <Field label="显示名">
+                <input
+                  className="a-input"
+                  value={newDraft.name}
+                  onChange={(e) => setNewDraft({ ...newDraft, name: e.target.value })}
+                  placeholder="标签名"
+                />
+              </Field>
+              <Field label="颜色">
+                <input
+                  type="color"
+                  className="a-input"
+                  style={styles.colorInput}
+                  value={newDraft.color}
+                  onChange={(e) => setNewDraft({ ...newDraft, color: e.target.value })}
+                />
+              </Field>
+              <Field label="排序值">
+                <input
+                  type="number"
+                  className="a-input mono"
+                  value={newDraft.sort_order}
+                  onChange={(e) =>
+                    setNewDraft({ ...newDraft, sort_order: Number(e.target.value) || 0 })
+                  }
+                />
+              </Field>
+            </div>
+            <div style={styles.rowBtns}>
+              <button
+                type="button"
+                className="a-btn"
+                onClick={() => setNewDraft(null)}
+                disabled={busy}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="a-btn primary"
+                onClick={createNew}
+                disabled={busy}
+              >
+                {busy ? '创建中…' : '创建'}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      <div style={styles.tableWrap}>
-        <table style={styles.table}>
+      <div className="a-panel">
+        <table className="a-table">
           <thead>
             <tr>
-              <th style={{ ...styles.th, width: 70 }}>order</th>
-              <th style={styles.th}>slug</th>
-              <th style={styles.th}>name</th>
-              <th style={styles.th}>color</th>
-              <th style={{ ...styles.th, width: 80 }}>sort</th>
-              <th style={{ ...styles.th, width: 70, textAlign: 'right' }}>文章数</th>
-              <th style={{ ...styles.th, textAlign: 'right' }}>actions</th>
+              <th style={{ width: 80 }}>顺序</th>
+              <th>slug</th>
+              <th>显示名</th>
+              <th>颜色</th>
+              <th style={{ width: 90 }}>排序值</th>
+              <th className="c-num" style={{ width: 70 }}>文章数</th>
+              <th style={{ textAlign: 'right' }}>操作</th>
             </tr>
           </thead>
           <tbody>
             {items.length === 0 && !loading && (
               <tr>
-                <td colSpan={7} style={styles.empty}>
-                  no tags yet
+                <td colSpan={7}>
+                  <div className="a-empty">还没有标签</div>
                 </td>
               </tr>
             )}
             {items.map((t, idx) => {
               const isEditing = editingId === t.id;
               return (
-                <tr key={t.id} style={styles.tr}>
-                  <td style={styles.td}>
-                    <button
-                      type="button"
-                      style={styles.arrow}
-                      onClick={() => move(idx, -1)}
-                      disabled={idx === 0 || busy}
-                      title="move up"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      style={styles.arrow}
-                      onClick={() => move(idx, +1)}
-                      disabled={idx === items.length - 1 || busy}
-                      title="move down"
-                    >
-                      ↓
-                    </button>
+                <tr key={t.id}>
+                  <td>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <button
+                        type="button"
+                        className="a-btn sm"
+                        onClick={() => move(idx, -1)}
+                        disabled={idx === 0 || busy}
+                        title="上移"
+                        aria-label={`上移 ${t.slug}`}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="a-btn sm"
+                        onClick={() => move(idx, +1)}
+                        disabled={idx === items.length - 1 || busy}
+                        title="下移"
+                        aria-label={`下移 ${t.slug}`}
+                      >
+                        ↓
+                      </button>
+                    </div>
                   </td>
-                  <td style={styles.td}>
+                  <td>
                     {isEditing ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                         <input
-                          style={{
-                            ...styles.input,
-                            ...(editSlugError ? styles.inputError : null),
-                          }}
+                          className="a-input mono"
+                          style={editSlugError ? { borderColor: 'var(--red)' } : null}
                           value={editingDraft.slug}
                           onChange={(e) =>
                             setEditingDraft({ ...editingDraft, slug: e.target.value })
@@ -284,7 +289,8 @@ export default function Tags() {
                         />
                         {editSlugError && (
                           <div
-                            style={styles.inlineError}
+                            className="a-error"
+                            style={{ border: 'none', background: 'none', padding: 0 }}
                             data-testid={`tag-slug-error-${t.id}`}
                           >
                             {editSlugError}
@@ -292,13 +298,13 @@ export default function Tags() {
                         )}
                       </div>
                     ) : (
-                      <code style={styles.slug}>{t.slug}</code>
+                      <span className="a-num">{t.slug}</span>
                     )}
                   </td>
-                  <td style={styles.td}>
+                  <td>
                     {isEditing ? (
                       <input
-                        style={styles.input}
+                        className="a-input"
                         value={editingDraft.name}
                         onChange={(e) =>
                           setEditingDraft({ ...editingDraft, name: e.target.value })
@@ -308,10 +314,11 @@ export default function Tags() {
                       t.name
                     )}
                   </td>
-                  <td style={styles.td}>
+                  <td>
                     {isEditing ? (
                       <input
                         type="color"
+                        className="a-input"
                         style={styles.colorInput}
                         value={editingDraft.color}
                         onChange={(e) =>
@@ -320,18 +327,16 @@ export default function Tags() {
                       />
                     ) : (
                       <span style={styles.swatchRow}>
-                        <span
-                          style={{ ...styles.swatch, background: t.color }}
-                        />
-                        <code style={styles.colorCode}>{t.color}</code>
+                        <span style={{ ...styles.swatch, background: t.color }} />
+                        <span className="a-num">{t.color}</span>
                       </span>
                     )}
                   </td>
-                  <td style={styles.td}>
+                  <td>
                     {isEditing ? (
                       <input
                         type="number"
-                        style={styles.input}
+                        className="a-input mono"
                         value={editingDraft.sort_order}
                         onChange={(e) =>
                           setEditingDraft({
@@ -341,77 +346,71 @@ export default function Tags() {
                         }
                       />
                     ) : (
-                      <span style={styles.dim}>{t.sort_order}</span>
+                      <span className="a-num">{t.sort_order}</span>
                     )}
                   </td>
-                  <td
-                    style={{
-                      ...styles.td,
-                      textAlign: 'right',
-                      fontVariantNumeric: 'tabular-nums',
-                      color: (t.post_count || 0) > 0 ? 'var(--fg-2)' : 'var(--fg-4)',
-                    }}
-                    data-testid={`tag-postcount-${t.slug}`}
-                  >
-                    {t.post_count ?? 0}
+                  <td className="c-num" data-testid={`tag-postcount-${t.slug}`}>
+                    <span className="a-num">{t.post_count ?? 0}</span>
                   </td>
-                  <td style={{ ...styles.td, textAlign: 'right' }}>
-                    {isEditing ? (
-                      <>
-                        <button
-                          type="button"
-                          style={styles.btnGhost}
-                          onClick={cancelEdit}
-                          disabled={busy}
-                        >
-                          cancel
-                        </button>
-                        <button
-                          type="button"
-                          style={styles.btnPrimaryS}
-                          onClick={saveEdit}
-                          disabled={busy || !!editSlugError}
-                          data-testid={`tag-save-${t.id}`}
-                        >
-                          save
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <a
-                          href={`/?tag=${encodeURIComponent(t.slug)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={styles.btnGhostLink}
-                          title="在新标签页查看公开过滤"
-                          data-testid={`tag-public-${t.slug}`}
-                        >
-                          ↗
-                        </a>
-                        <button
-                          type="button"
-                          style={styles.btnGhost}
-                          onClick={() => startEdit(t)}
-                          disabled={busy}
-                        >
-                          edit
-                        </button>
-                        <button
-                          type="button"
-                          style={styles.btnDanger}
-                          onClick={() => onDelete(t)}
-                          disabled={busy || (t.post_count || 0) > 0}
-                          title={
-                            (t.post_count || 0) > 0
-                              ? `此标签下有 ${t.post_count} 篇文章。请先迁移或删除。`
-                              : '删除标签'
-                          }
-                          data-testid={`tag-delete-${t.slug}`}
-                        >
-                          delete
-                        </button>
-                      </>
-                    )}
+                  <td>
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            className="a-btn sm"
+                            onClick={cancelEdit}
+                            disabled={busy}
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="button"
+                            className="a-btn sm primary"
+                            onClick={saveEdit}
+                            disabled={busy || !!editSlugError}
+                            data-testid={`tag-save-${t.id}`}
+                          >
+                            保存
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <a
+                            href={`/?tag=${encodeURIComponent(t.slug)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="a-btn sm"
+                            title="在新标签页查看公开过滤"
+                            data-testid={`tag-public-${t.slug}`}
+                          >
+                            ↗
+                          </a>
+                          <button
+                            type="button"
+                            className="a-btn sm"
+                            onClick={() => startEdit(t)}
+                            disabled={busy}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            type="button"
+                            className="a-btn sm danger"
+                            onClick={() => onDelete(t)}
+                            disabled={busy || (t.post_count || 0) > 0}
+                            title={
+                              (t.post_count || 0) > 0
+                                ? `此标签下有 ${t.post_count} 篇文章。请先迁移或删除。`
+                                : '删除标签'
+                            }
+                            data-testid={`tag-delete-${t.slug}`}
+                          >
+                            删除
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -425,194 +424,37 @@ export default function Tags() {
 
 function Field({ label, children }) {
   return (
-    <label style={styles.field}>
-      <span style={styles.fieldLabel}>{label}</span>
+    // a-field 的 label 样式挂在直接子 label 上，这里外层已经是 label，
+    // 所以字段名用 a-muted 取同一档灰度。
+    <label className="a-field">
+      <span className="a-muted">{label}</span>
       {children}
     </label>
   );
 }
 
+// 只剩布局与色板小方块(没有对应的公共类)。
 const styles = {
   header: {
     display: 'flex',
-    alignItems: 'flex-end',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '8px 14px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontFamily: 'inherit',
-    letterSpacing: '0.04em',
-  },
-  btnPrimaryS: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '4px 10px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 11,
-    fontFamily: 'inherit',
-    marginLeft: 6,
-  },
-  btnGhost: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    marginRight: 6,
-  },
-  btnGhostLink: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    marginRight: 6,
-    textDecoration: 'none',
-    display: 'inline-block',
-  },
-  btnDanger: {
-    background: 'transparent',
-    border: '1px solid color-mix(in oklab, var(--danger) 60%, transparent)',
-    color: 'var(--danger)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-  },
-  newRow: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '12px 14px',
-    marginBottom: 14,
-  },
-  colHead: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    marginBottom: 8,
+    gap: 12,
+    flexWrap: 'wrap',
   },
   fieldGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
     gap: 10,
   },
-  field: { display: 'flex', flexDirection: 'column', gap: 4 },
-  fieldLabel: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    letterSpacing: '0.06em',
-    textTransform: 'lowercase',
-  },
-  input: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '6px 8px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    width: '100%',
-    boxSizing: 'border-box',
-  },
-  inputError: { borderColor: 'var(--danger)' },
-  inlineError: { fontSize: 10, color: 'var(--danger)' },
-  colorInput: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    height: 28,
-    width: '100%',
-    padding: 2,
-    borderRadius: 4,
-  },
-  rowBtns: {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    marginTop: 10,
-    gap: 8,
-  },
-  tableWrap: {
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    overflow: 'hidden',
-    background: 'var(--bg-2)',
-  },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-  th: {
-    textAlign: 'left',
-    padding: '10px 12px',
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    borderBottom: '1px solid var(--line)',
-    fontWeight: 500,
-  },
-  tr: { borderBottom: '1px solid var(--line)' },
-  td: { padding: '8px 12px', color: 'var(--fg-2)', verticalAlign: 'middle' },
-  arrow: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '2px 6px',
-    borderRadius: 3,
-    fontSize: 10,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    marginRight: 4,
-  },
-  slug: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    padding: '2px 6px',
-    fontSize: 11,
-    borderRadius: 3,
-    color: 'var(--fg)',
-  },
+  colorInput: { height: 32, padding: 2 },
+  rowBtns: { display: 'flex', justifyContent: 'flex-end', marginTop: 10, gap: 8 },
   swatchRow: { display: 'inline-flex', alignItems: 'center', gap: 8 },
   swatch: {
     display: 'inline-block',
     width: 16,
     height: 16,
-    borderRadius: 3,
-    border: '1px solid var(--line-2)',
-  },
-  colorCode: { color: 'var(--fg-3)', fontSize: 11 },
-  dim: { color: 'var(--fg-4)', fontVariantNumeric: 'tabular-nums' },
-  empty: {
-    padding: '40px 12px',
-    textAlign: 'center',
-    color: 'var(--fg-4)',
-    fontSize: 12,
-  },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
     borderRadius: 4,
-    marginBottom: 14,
+    border: '1px solid var(--line2)',
   },
 };

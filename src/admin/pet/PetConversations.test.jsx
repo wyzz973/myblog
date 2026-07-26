@@ -42,7 +42,8 @@ describe('PetConversations', () => {
     );
     await waitFor(() => screen.getByText(/abc/));
     expect(screen.getByText('cat')).toBeInTheDocument();
-    expect(screen.getByText(/3 条消息/)).toBeInTheDocument();
+    // 消息数走 a-table 的 c-num 列（数字单元格），整行以 visitor_hash 标识。
+    expect(screen.getByTestId('conv-row-abc')).toHaveTextContent('3');
     expect(screen.getByText(/hello world/)).toBeInTheDocument();
   });
 

@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiMedia, mediaUrl } from '../api/media.js';
-import { useConfirm } from './ui/UIProvider.jsx';
+import { useConfirm, useToast } from './ui/UIProvider.jsx';
 import SectionHead from './ui/SectionHead.jsx';
 
 export default function Media() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
+  // 详情弹层打开的那一项(单选);批量选择用 picked,两者互不影响。
+  const [detailId, setDetailId] = useState(null);
+  const [picked, setPicked] = useState(() => new Set());
   const [uploading, setUploading] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [uploadFails, setUploadFails] = useState([]);
-  const [toast, setToast] = useState(null);
   const confirm = useConfirm();
+  const toast = useToast();
   const fileRef = useRef(null);
   const dropRef = useRef(null);
   const [dragActive, setDragActive] = useState(false);
@@ -23,7 +26,7 @@ export default function Media() {
       setItems(Array.isArray(data) ? data : []);
       setError(null);
     } catch (err) {
-      setError(err?.detail || err?.message || 'failed to load');
+      setError(err?.detail || err?.message || '加载失败');
     } finally {
       setLoading(false);
     }
@@ -33,17 +36,20 @@ export default function Media() {
     refresh();
   }, [refresh]);
 
-  // Auto-clear toast.
-  useEffect(() => {
-    if (!toast) return undefined;
-    const t = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
-  const selected = useMemo(
-    () => items.find((m) => m.id === selectedId) || null,
-    [items, selectedId],
+  const detail = useMemo(
+    () => items.find((m) => m.id === detailId) || null,
+    [items, detailId],
   );
+
+  // 列表刷新后丢弃已消失的选中项,避免 bulkbar 计数与实际不符。
+  useEffect(() => {
+    setPicked((prev) => {
+      if (prev.size === 0) return prev;
+      const alive = new Set(items.map((m) => m.id));
+      const next = new Set([...prev].filter((id) => alive.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [items]);
 
   async function handleUpload(filesList) {
     const files = Array.from(filesList || []);
@@ -55,13 +61,14 @@ export default function Media() {
       const okCount = (res?.ok || []).length;
       const fails = res?.failed || [];
       setUploadFails(fails);
-      setToast(
-        `uploaded ${okCount}/${files.length}` +
-          (fails.length ? ` · ${fails.length} failed` : ''),
-      );
+      if (fails.length) {
+        toast.error(`已上传 ${okCount}/${files.length},${fails.length} 个失败`);
+      } else {
+        toast.success(`已上传 ${okCount}/${files.length}`);
+      }
       await refresh();
     } catch (err) {
-      setError(err?.detail || err?.message || 'upload failed');
+      setError(err?.detail || err?.message || '上传失败');
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -90,20 +97,35 @@ export default function Media() {
     if (e.target === dropRef.current) setDragActive(false);
   }
 
+  function toggleOne(id) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setPicked((prev) =>
+      prev.size === items.length ? new Set() : new Set(items.map((m) => m.id)),
+    );
+  }
+
   async function onSaveAlt(id, alt) {
     try {
       const updated = await apiMedia.patch(id, { alt });
       setItems((prev) => prev.map((m) => (m.id === id ? updated : m)));
-      setToast('alt saved');
+      toast.success('alt 已保存');
     } catch (err) {
-      setToast(`error: ${err?.detail || err.message}`);
+      toast.error(`保存失败:${err?.detail || err?.message}`);
     }
   }
 
   async function onDelete(id) {
     const ok = await confirm({
       title: '删除媒体',
-      message: '确定删除这个媒体文件吗？此操作不可撤销。',
+      message: '确定删除这个媒体文件吗?此操作不可撤销。',
       confirmLabel: '删除',
       destructive: true,
     });
@@ -111,8 +133,8 @@ export default function Media() {
     try {
       await apiMedia.remove(id);
       setItems((prev) => prev.filter((m) => m.id !== id));
-      if (selectedId === id) setSelectedId(null);
-      setToast('deleted');
+      if (detailId === id) setDetailId(null);
+      toast.success('已删除');
     } catch (err) {
       // 409 conflict — surface the readable list of blockers.
       if (err?.status === 409 && typeof err.detail === 'object' && err.detail) {
@@ -121,10 +143,44 @@ export default function Media() {
         if (err.detail.posts?.length) {
           parts.push(`${err.detail.posts.length} 篇文章 (${err.detail.posts.join(', ')})`);
         }
-        setToast(`删除被拒：${parts.join('、') || '仍被引用'}`);
+        toast.error(`删除被拒:${parts.join('、') || '仍被引用'}`);
       } else {
-        setToast(`error: ${err?.detail || err?.message}`);
+        toast.error(`删除失败:${err?.detail || err?.message}`);
       }
+    }
+  }
+
+  async function onBulkDelete() {
+    const ids = [...picked];
+    if (ids.length === 0) return;
+    const ok = await confirm({
+      title: '批量删除媒体',
+      message: `确定删除选中的 ${ids.length} 个媒体文件吗?此操作不可撤销;仍被文章或头像引用的文件会被跳过。`,
+      confirmLabel: '删除',
+      destructive: true,
+    });
+    if (!ok) return;
+    setBulkBusy(true);
+    try {
+      const res = await apiMedia.bulkDelete(ids);
+      const deleted = res?.deleted || [];
+      const skipped = res?.skipped || [];
+      const referenced = skipped.filter((s) => s?.reason === 'referenced');
+      if (deleted.length > 0) toast.success(`已删除 ${deleted.length} 项`);
+      // not_found 说明别处已经删掉了,对用户不是新信息 —— 静默。
+      if (referenced.length > 0) {
+        toast.error(`${referenced.length} 项被文章或头像引用,未删除`);
+      }
+      if (deleted.length === 0 && referenced.length === 0) {
+        toast.info('没有文件被删除');
+      }
+      setPicked(new Set());
+      if (detailId != null && deleted.includes(detailId)) setDetailId(null);
+      await refresh();
+    } catch (err) {
+      toast.error(`批量删除失败:${err?.detail || err?.message}`);
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -132,147 +188,245 @@ export default function Media() {
     const url = mediaUrl(item);
     try {
       navigator.clipboard?.writeText(url);
-      setToast('link copied');
+      toast.success('链接已复制');
     } catch {
-      setToast('copy failed');
+      toast.error('复制失败');
     }
   }
 
+  const allOn = items.length > 0 && picked.size === items.length;
+  const someOn = picked.size > 0 && !allOn;
+
   return (
     <div>
-      <header style={styles.header}>
-        <div style={{ flex: 1 }}>
-          <SectionHead
-            n="02"
-            title="./media"
-            count={`${items.length} 项`}
-            lead="上传图片并管理 alt 文本"
-          />
-        </div>
-        <div style={styles.actions}>
-          <button
-            type="button"
-            style={styles.btnPrimary}
-            onClick={onPickFiles}
-            disabled={uploading}
-          >
-            {uploading ? 'uploading…' : '+ upload'}
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            style={{ display: 'none' }}
-            onChange={onFileInput}
-          />
-        </div>
-      </header>
+      <SectionHead
+        n="02"
+        title="媒体"
+        count={`${items.length} 个文件`}
+        lead="上传图片并管理 alt 文本"
+      />
+
+      <div className="a-toolbar">
+        {items.length > 0 && (
+          <>
+            <button
+              type="button"
+              className={`a-cb${allOn ? ' on' : someOn ? ' mixed' : ''}`}
+              onClick={toggleAll}
+              aria-label={allOn ? '取消全选' : '全选'}
+              aria-pressed={allOn}
+              data-testid="media-select-all"
+            />
+            <span className="a-muted">全选</span>
+          </>
+        )}
+        <span className="spacer" />
+        <button
+          type="button"
+          className="a-btn primary"
+          onClick={onPickFiles}
+          disabled={uploading}
+          data-testid="media-upload"
+        >
+          {uploading ? '上传中…' : '上传'}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          style={{ display: 'none' }}
+          onChange={onFileInput}
+        />
+      </div>
 
       <div
         ref={dropRef}
         onDrop={onDrop}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
-        style={{
-          ...styles.drop,
-          ...(dragActive ? styles.dropActive : null),
-        }}
+        className="a-panel"
+        data-testid="media-dropzone"
+        data-drag={dragActive ? 'true' : 'false'}
+        style={{ marginBottom: 16 }}
       >
-        {dragActive
-          ? 'release to upload'
-          : 'drag & drop images here, or click "+ upload"'}
+        <div className="a-panel-body" style={{ textAlign: 'center' }}>
+          {dragActive ? (
+            <span className="a-pill ok">
+              <i />
+              松开即可上传
+            </span>
+          ) : (
+            <span className="a-muted">把图片拖到这里,或点右上角「上传」</span>
+          )}
+        </div>
       </div>
 
       {uploadFails.length > 0 && (
-        <div style={styles.failBlock}>
-          <div style={styles.failTitle}>upload failures</div>
+        <div className="a-error" style={{ marginBottom: 16 }}>
+          <div style={{ marginBottom: 6 }}>上传失败</div>
           {uploadFails.map((f, i) => (
-            <div key={i} style={styles.failRow}>
-              <span style={styles.failName}>{f.filename}</span>
-              <span style={styles.failErr}>{f.error}</span>
+            <div
+              key={i}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}
+            >
+              <span>{f.filename}</span>
+              <span className="a-muted">{f.error}</span>
             </div>
           ))}
         </div>
       )}
 
-      {loading && <div style={styles.muted}>loading media…</div>}
-      {error && <div style={styles.error}>error: {error}</div>}
+      {loading && <div className="a-empty">加载媒体中…</div>}
+      {error && <div className="a-error">错误:{error}</div>}
       {!loading && !error && items.length === 0 && (
-        <div style={styles.emptyBlock} data-testid="media-empty">
-          <div style={styles.emptyHead}>媒体库还是空的</div>
-          <div style={styles.emptyHint}>
-            点击右上角 <kbd style={styles.emptyKbd}>+ upload</kbd>{' '}
-            或把图片拖到上面的虚线区域，文章里就能用 <code>::image{`{id="…"}`}::</code> 引用了。
-          </div>
-          <div style={styles.emptySub}>
-            支持 png / jpg / webp / svg；上传后可在每张图上加 alt 文案。
+        <div className="a-panel" data-testid="media-empty">
+          <div className="a-panel-body" style={{ textAlign: 'center', padding: '36px 20px' }}>
+            <div style={{ marginBottom: 8 }}>媒体库还是空的</div>
+            <div className="a-muted">
+              点右上角 <span className="a-kbd">上传</span> 或把图片拖到上面的区域,文章里就能用{' '}
+              <span className="a-num">::image{`{id="…"}`}::</span> 引用了。
+            </div>
+            <div className="a-muted" style={{ marginTop: 6 }}>
+              支持 png / jpg / webp / svg;上传后可在每张图上加 alt 文案。
+            </div>
           </div>
         </div>
       )}
 
       {items.length > 0 && (
-        <div style={styles.grid}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+            gap: 12,
+          }}
+        >
           {items.map((m) => (
             <Tile
               key={m.id}
               item={m}
-              active={m.id === selectedId}
-              onClick={() => setSelectedId(m.id)}
+              selected={picked.has(m.id)}
+              // 选择模式下未选中的项淡出,让选中集一眼可读。
+              dimmed={picked.size > 0 && !picked.has(m.id)}
+              onOpen={() => setDetailId(m.id)}
+              onToggle={() => toggleOne(m.id)}
             />
           ))}
         </div>
       )}
 
-      {selected && (
+      {picked.size > 0 && (
+        <div className="a-bulkbar" data-testid="media-bulkbar">
+          <span>
+            已选 <span className="count">{picked.size}</span> 项
+          </span>
+          <span className="sep" />
+          <button
+            type="button"
+            className="a-btn sm danger"
+            onClick={onBulkDelete}
+            disabled={bulkBusy}
+            data-testid="media-bulk-delete"
+          >
+            {bulkBusy ? '删除中…' : '删除'}
+          </button>
+          <button
+            type="button"
+            className="a-btn sm ghost"
+            onClick={() => setPicked(new Set())}
+            data-testid="media-bulk-cancel"
+          >
+            取消
+          </button>
+        </div>
+      )}
+
+      {detail && (
         <DetailModal
-          item={selected}
-          onClose={() => setSelectedId(null)}
+          item={detail}
+          onClose={() => setDetailId(null)}
           onSaveAlt={onSaveAlt}
           onDelete={onDelete}
           onCopy={onCopy}
         />
       )}
-
-      {toast && <div style={styles.toast}>{toast}</div>}
     </div>
   );
 }
 
-function Tile({ item, active, onClick }) {
+function Tile({ item, selected, dimmed, onOpen, onToggle }) {
   const isImage = (item.mime_type || '').startsWith('image/');
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <div
+      className="a-panel"
+      data-testid={`media-item-${item.id}`}
+      data-selected={selected ? 'true' : 'false'}
       style={{
-        ...styles.tile,
-        ...(active ? styles.tileActive : null),
+        display: 'flex',
+        flexDirection: 'column',
+        opacity: dimmed ? 0.5 : 1,
       }}
     >
-      <div style={styles.thumbBox}>
-        {isImage ? (
-          <img
-            src={mediaUrl(item)}
-            alt={item.alt || item.filename}
-            style={styles.thumb}
-            loading="lazy"
-          />
-        ) : (
-          <div style={styles.fileGlyph}>{item.mime_type || 'file'}</div>
-        )}
+      <div style={{ position: 'relative' }}>
+        <button
+          type="button"
+          className="a-btn ghost"
+          onClick={onOpen}
+          aria-label={`查看 ${item.filename}`}
+          style={{ display: 'block', padding: 0, width: '100%' }}
+        >
+          <div
+            style={{
+              aspectRatio: '4 / 3',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+            }}
+          >
+            {isImage ? (
+              <img
+                src={mediaUrl(item)}
+                alt={item.alt || item.filename}
+                loading="lazy"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            ) : (
+              <span className="a-muted">{item.mime_type || 'file'}</span>
+            )}
+          </div>
+        </button>
+        <button
+          type="button"
+          className={`a-cb${selected ? ' on' : ''}`}
+          onClick={onToggle}
+          aria-label={selected ? `取消选择 ${item.filename}` : `选择 ${item.filename}`}
+          aria-pressed={selected}
+          data-testid={`media-cb-${item.id}`}
+          style={{ position: 'absolute', left: 9, top: 9 }}
+        />
       </div>
-      <div style={styles.tileMeta}>
-        <div style={styles.tileName} title={item.filename}>
+      <div
+        style={{
+          padding: '9px 11px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+          minWidth: 0,
+        }}
+      >
+        <span
+          title={item.filename}
+          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
           {item.filename}
-        </div>
-        <div style={styles.tileSub}>
+        </span>
+        <span className="a-muted a-num">
           {fmtBytes(item.size)}
-          {item.width && item.height
-            ? ` · ${item.width}×${item.height}`
-            : ''}
-        </div>
+          {item.width && item.height ? ` · ${item.width}×${item.height}` : ''}
+        </span>
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -303,7 +457,7 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
   const blockerHint = !refs
     ? '加载引用…'
     : blocked
-      ? `仍被引用，无法删除：${[
+      ? `仍被引用,无法删除:${[
           refs.avatar ? '用作头像' : null,
           refs.posts.length > 0 ? `${refs.posts.length} 篇文章` : null,
         ].filter(Boolean).join('、')}`
@@ -322,63 +476,111 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
   const isImage = (item.mime_type || '').startsWith('image/');
 
   return (
-    <div style={styles.modalShell} onClick={onClose}>
-      <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div style={styles.modalHead}>
-          <span style={styles.modalTitle}>media #{item.id}</span>
-          <button type="button" onClick={onClose} style={styles.iconBtn}>
-            close ✕
+    <div
+      className="palette-bg"
+      data-testid="media-detail"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        style={modalPanel}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="a-panel-head">
+          <b>
+            媒体 <span className="a-num">#{item.id}</span>
+          </b>
+          <button type="button" className="a-btn sm ghost" onClick={onClose}>
+            关闭
           </button>
         </div>
-        <div style={styles.modalBody}>
-          <div style={styles.preview}>
+
+        <div
+          className="a-panel-body"
+          style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: 180,
+              overflow: 'hidden',
+            }}
+          >
             {isImage ? (
-              <img src={mediaUrl(item)} alt={item.alt || ''} style={styles.previewImg} />
+              <img
+                src={mediaUrl(item)}
+                alt={item.alt || ''}
+                style={{ maxWidth: '100%', maxHeight: 320, objectFit: 'contain' }}
+              />
             ) : (
-              <div style={styles.fileGlyphLg}>{item.mime_type || 'file'}</div>
+              <span className="a-muted">{item.mime_type || 'file'}</span>
             )}
           </div>
-          <dl style={styles.facts}>
-            <Fact k="filename" v={item.filename} />
-            <Fact k="mime" v={item.mime_type} />
-            <Fact k="size" v={fmtBytes(item.size)} />
+
+          <dl
+            style={{
+              margin: 0,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gap: 10,
+            }}
+          >
+            <Fact k="文件名" v={item.filename} />
+            <Fact k="类型" v={item.mime_type} />
+            <Fact k="大小" v={fmtBytes(item.size)} num />
             <Fact
-              k="dim"
+              k="尺寸"
               v={item.width && item.height ? `${item.width}×${item.height}` : '—'}
+              num
             />
-            <Fact k="created" v={fmtDate(item.created_at)} />
-            <Fact k="url" v={item.url} mono />
+            <Fact k="上传时间" v={fmtDate(item.created_at)} num />
+            <Fact k="URL" v={item.url} num />
           </dl>
 
-          <label style={styles.label}>
-            <span style={styles.labelText}>alt text</span>
+          <div className="a-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="media-alt">alt 文本</label>
             <textarea
+              id="media-alt"
+              className="a-textarea"
               value={alt}
               onChange={(e) => setAlt(e.target.value)}
               maxLength={512}
               rows={3}
-              style={styles.textarea}
-              placeholder="Describe the image for accessibility…"
+              placeholder="描述这张图片,供读屏软件使用…"
             />
-            <span style={styles.counter}>{alt.length}/512</span>
-          </label>
+            <span className="hint a-num">{alt.length}/512</span>
+          </div>
 
           {refs && (
-            <div style={styles.refs} data-testid="media-refs">
-              <div style={styles.labelText}>被引用于</div>
+            <div
+              data-testid="media-refs"
+              style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+            >
+              <div className="a-muted">被引用于</div>
               {!refs.posts.length && !refs.avatar && (
-                <div style={styles.refsEmpty}>未在任何文章或头像中引用</div>
+                <div className="a-muted">未在任何文章或头像中引用</div>
               )}
               {refs.avatar && (
-                <div style={styles.refRow}>
-                  <span style={styles.refBadge}>avatar</span>
-                  <span style={styles.refDesc}>当前用作站点头像</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="a-pill neutral">
+                    <i />
+                    头像
+                  </span>
+                  <span>当前用作站点头像</span>
                 </div>
               )}
               {refs.posts.map((pid) => (
-                <div key={pid} style={styles.refRow}>
-                  <span style={styles.refBadge}>post</span>
-                  <span style={styles.refDesc} data-testid={`media-ref-${pid}`}>
+                <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="a-pill neutral">
+                    <i />
+                    文章
+                  </span>
+                  <span className="a-num" data-testid={`media-ref-${pid}`}>
                     {pid}
                   </span>
                 </div>
@@ -386,29 +588,31 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
             </div>
           )}
         </div>
-        <div style={styles.modalFoot}>
-          <button type="button" style={styles.btn} onClick={() => onCopy(item)}>
-            copy link
+
+        <hr className="a-divider" style={{ margin: 0 }} />
+        <div style={{ padding: '13px 18px', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button type="button" className="a-btn sm" onClick={() => onCopy(item)}>
+            复制链接
           </button>
           <button
             type="button"
-            style={styles.btnDanger}
+            className="a-btn sm danger"
             onClick={() => onDelete(item.id)}
             disabled={!!blocked}
             title={blockerHint || ''}
             data-testid="media-delete"
             data-blocked={blocked ? 'true' : undefined}
           >
-            delete
+            删除
           </button>
           <span style={{ flex: 1 }} />
           <button
             type="button"
-            style={styles.btnPrimary}
+            className="a-btn sm primary"
             onClick={save}
             disabled={!dirty || saving}
           >
-            {saving ? 'saving…' : 'save alt'}
+            {saving ? '保存中…' : '保存 alt'}
           </button>
         </div>
       </div>
@@ -416,14 +620,17 @@ function DetailModal({ item, onClose, onSaveAlt, onDelete, onCopy }) {
   );
 }
 
-function Fact({ k, v, mono }) {
+function Fact({ k, v, num }) {
   return (
-    <div style={styles.factRow}>
-      <dt style={styles.factK}>{k}</dt>
+    <div style={{ minWidth: 0 }}>
+      <dt className="a-muted">{k}</dt>
       <dd
+        className={num ? 'a-num' : undefined}
         style={{
-          ...styles.factV,
-          ...(mono ? { fontFamily: 'inherit', fontSize: 11 } : null),
+          margin: 0,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
         }}
       >
         {v == null || v === '' ? '—' : v}
@@ -448,317 +655,16 @@ function fmtDate(s) {
   }
 }
 
-const styles = {
-  header: {
-    display: 'flex',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-    gap: 16,
-    flexWrap: 'wrap',
-  },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  actions: { display: 'flex', gap: 8 },
-  drop: {
-    border: '1px dashed var(--line-2)',
-    borderRadius: 6,
-    padding: '20px 16px',
-    textAlign: 'center',
-    color: 'var(--fg-3)',
-    fontSize: 12,
-    marginBottom: 14,
-    transition: 'all 100ms',
-  },
-  dropActive: {
-    borderColor: 'var(--accent)',
-    color: 'var(--accent)',
-    background: 'color-mix(in oklab, var(--accent) 10%, transparent)',
-  },
-  failBlock: {
-    border: '1px solid var(--danger)',
-    borderRadius: 4,
-    padding: '10px 12px',
-    marginBottom: 14,
-    background: 'color-mix(in oklab, var(--danger) 8%, transparent)',
-  },
-  failTitle: {
-    fontSize: 11,
-    color: 'var(--danger)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-    marginBottom: 6,
-  },
-  failRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: 11,
-    color: 'var(--fg-2)',
-    padding: '2px 0',
-  },
-  failName: { fontWeight: 500 },
-  failErr: { color: 'var(--fg-3)' },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-    gap: 12,
-  },
-  tile: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: 0,
-    overflow: 'hidden',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    color: 'inherit',
-    display: 'flex',
-    flexDirection: 'column',
-    textAlign: 'left',
-  },
-  tileActive: {
-    borderColor: 'var(--accent)',
-    boxShadow: '0 0 0 1px var(--accent) inset',
-  },
-  thumbBox: {
-    aspectRatio: '4 / 3',
-    background: 'var(--bg)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    borderBottom: '1px solid var(--line)',
-  },
-  thumb: { width: '100%', height: '100%', objectFit: 'cover' },
-  fileGlyph: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  fileGlyphLg: {
-    fontSize: 14,
-    color: 'var(--fg-3)',
-    padding: 40,
-    textAlign: 'center',
-  },
-  tileMeta: { padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 2 },
-  tileName: {
-    fontSize: 12,
-    color: 'var(--fg)',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  },
-  tileSub: { fontSize: 10, color: 'var(--fg-4)' },
-  modalShell: {
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.6)',
-    backdropFilter: 'blur(4px)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    zIndex: 50,
-  },
-  modal: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 8,
-    width: '100%',
-    maxWidth: 720,
-    maxHeight: '90vh',
-    display: 'flex',
-    flexDirection: 'column',
-    fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
-  },
-  modalHead: {
-    padding: '12px 16px',
-    borderBottom: '1px solid var(--line)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  modalTitle: { fontSize: 13, color: 'var(--fg)' },
-  modalBody: {
-    padding: 16,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    overflow: 'auto',
-  },
-  preview: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    minHeight: 180,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  previewImg: { maxWidth: '100%', maxHeight: 320, objectFit: 'contain' },
-  facts: { margin: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 },
-  factRow: { display: 'flex', flexDirection: 'column', minWidth: 0 },
-  factK: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  factV: {
-    margin: 0,
-    fontSize: 12,
-    color: 'var(--fg-2)',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  },
-  label: { display: 'flex', flexDirection: 'column', gap: 6, position: 'relative' },
-  labelText: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  textarea: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '10px 12px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    resize: 'vertical',
-  },
-  counter: {
-    position: 'absolute',
-    right: 6,
-    bottom: 6,
-    fontSize: 10,
-    color: 'var(--fg-4)',
-  },
-  modalFoot: {
-    padding: '12px 16px',
-    borderTop: '1px solid var(--line)',
-    display: 'flex',
-    gap: 8,
-    alignItems: 'center',
-  },
-  btn: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    border: 0,
-    padding: '8px 14px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  btnDanger: {
-    background: 'transparent',
-    border: '1px solid var(--danger)',
-    color: 'var(--danger)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  refs: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTop: '1px dashed var(--line)',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6,
-  },
-  refsEmpty: { color: 'var(--fg-4)', fontSize: 11 },
-  refRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    fontSize: 12,
-    color: 'var(--fg-2)',
-  },
-  refBadge: {
-    fontSize: 9,
-    letterSpacing: '0.1em',
-    textTransform: 'uppercase',
-    color: 'var(--accent)',
-    border: '1px solid var(--line-2)',
-    padding: '1px 6px',
-    borderRadius: 3,
-  },
-  refDesc: { fontFamily: 'JetBrains Mono, monospace' },
-  iconBtn: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  toast: {
-    position: 'fixed',
-    bottom: 20,
-    right: 20,
-    background: 'var(--bg-2)',
-    border: '1px solid var(--accent)',
-    color: 'var(--fg)',
-    padding: '10px 14px',
-    borderRadius: 4,
-    fontSize: 12,
-    boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-    zIndex: 60,
-  },
-  muted: { color: 'var(--fg-3)', fontSize: 12, padding: '24px 0' },
-  emptyBlock: {
-    padding: '40px 20px',
-    border: '1px dashed var(--line-2)',
-    borderRadius: 6,
-    textAlign: 'center',
-    color: 'var(--fg-3)',
-    margin: '12px 0',
-    lineHeight: 1.7,
-  },
-  emptyHead: {
-    fontSize: 14,
-    color: 'var(--fg-2)',
-    marginBottom: 6,
-    letterSpacing: '0.02em',
-  },
-  emptyHint: { fontSize: 12, color: 'var(--fg-3)' },
-  emptySub: { fontSize: 11, color: 'var(--fg-4)', marginTop: 6 },
-  emptyKbd: {
-    fontFamily: 'inherit',
-    border: '1px solid var(--line-2)',
-    borderRadius: 3,
-    padding: '0 6px',
-    fontSize: 11,
-    color: 'var(--fg-2)',
-  },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-    margin: '8px 0',
-  },
+// 弹层外壳:admin.css 目前没有 modal 类,沿用 ui/ConfirmModal 的令牌内联写法。
+const modalPanel = {
+  width: 'min(720px, 94vw)',
+  maxHeight: '78vh',
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--bg1)',
+  border: '1px solid var(--line2)',
+  borderRadius: 10,
+  boxShadow: '0 20px 80px rgba(0, 0, 0, 0.6)',
+  overflow: 'hidden',
+  fontFamily: 'var(--sans)',
 };

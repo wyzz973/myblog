@@ -10,11 +10,11 @@
 const SOURCE_ORDER = ['provider', 'cache_hit', 'fallback', 'rate_limited', 'other'];
 
 export const SOURCE_COLORS = {
-  provider: 'var(--accent)',
-  cache_hit: 'var(--accent2, #7dd3a4)',
-  fallback: 'var(--violet, #a78bfa)',
-  rate_limited: 'var(--danger, #c44)',
-  other: 'var(--fg-4)',
+  provider: 'var(--acc)',
+  cache_hit: 'var(--blue)',
+  fallback: 'var(--violet)',
+  rate_limited: 'var(--red)',
+  other: 'var(--ink3)',
 };
 
 export const SOURCE_LABELS = {
@@ -86,7 +86,7 @@ export function legendFromData(daily) {
   return SOURCE_ORDER.filter((s) => seen.has(s)).map((s) => ({
     source: s,
     label: SOURCE_LABELS[s] || s,
-    color: SOURCE_COLORS[s] || 'var(--fg-4)',
+    color: SOURCE_COLORS[s] || 'var(--ink3)',
   }));
 }
 
@@ -97,12 +97,12 @@ export function legendFromData(daily) {
 // don't enumerate them since admin can introduce new ones via templates.
 // Use a fixed-length palette with deterministic mapping by mode name.
 const MODE_PALETTE = [
-  'var(--accent)',
-  'var(--accent2, #7dd3a4)',
-  'var(--violet, #a78bfa)',
-  'var(--danger, #c44)',
-  'var(--fg-3)',
-  'var(--fg-4)',
+  'var(--acc)',
+  'var(--blue)',
+  'var(--violet)',
+  'var(--amber)',
+  'var(--red)',
+  'var(--ink2)',
 ];
 
 export function modeColor(mode) {

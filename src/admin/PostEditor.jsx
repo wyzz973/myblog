@@ -305,21 +305,29 @@ export default function PostEditor({ id, onClose, onSaved }) {
 
   return (
     <div>
-      <header style={styles.header}>
-        <div>
-          <h1 style={styles.h1}>
-            {isNew ? '新建文章' : `编辑 · ${originalId}`}
-          </h1>
-          <p style={styles.lead}>
-            使用带 YAML Frontmatter 的 Markdown 源文，保存时会经过后端导入流程。
+      <header className="a-page-head" style={styles.header}>
+        <div style={{ minWidth: 0 }}>
+          <div className="a-page-head-row">
+            <h2>{isNew ? '新建文章' : '编辑文章'}</h2>
+            <StatusPill status={fm.status} />
+          </div>
+          <div className="a-page-sub">
+            {!isNew && originalId && (
+              <>
+                <span className="a-num">{originalId}</span>
+                {' · '}
+              </>
+            )}
+            带 YAML Frontmatter 的 Markdown 源文,保存时走后端导入流程
             <span
-              style={styles.wcInline}
               data-testid="editor-word-count"
-              title="字数 / 阅读时长（前端实时估算，与后端 compute_derived 一致）"
+              title="字数 / 阅读时长(前端实时估算,与后端 compute_derived 一致)"
             >
-              {' '}· {wcStats.total.toLocaleString()} 字 · {wcStats.read} min 阅读
+              {' · '}
+              <span className="a-num">{wcStats.total.toLocaleString()}</span> 字 ·{' '}
+              <span className="a-num">{wcStats.read}</span> min 阅读
             </span>
-          </p>
+          </div>
         </div>
         <div style={styles.headerBtns}>
           {!isNew && originalId && (
@@ -327,7 +335,7 @@ export default function PostEditor({ id, onClose, onSaved }) {
               href={`/p/${encodeURIComponent(originalId)}`}
               target="_blank"
               rel="noopener noreferrer"
-              style={styles.btnGhostLink}
+              className="a-btn"
               title="在新标签页打开公开页"
               data-testid="editor-public-link"
             >
@@ -337,7 +345,7 @@ export default function PostEditor({ id, onClose, onSaved }) {
           {!isNew && originalId && fm.status && fm.status !== 'published' && (
             <button
               type="button"
-              style={styles.btnGhost}
+              className="a-btn"
               data-testid="editor-preview-token-btn"
               onClick={async () => {
                 try {
@@ -354,33 +362,35 @@ export default function PostEditor({ id, onClose, onSaved }) {
               复制预览链接
             </button>
           )}
-          <button type="button" style={styles.btnGhost} onClick={onClose}>
+          <button type="button" className="a-btn" onClick={onClose}>
             取消
           </button>
           <button
             type="button"
-            style={styles.btnPrimary}
+            className="a-btn primary"
             onClick={onSave}
             disabled={saving || loading}
           >
-            {saving ? '保存中...' : isNew ? '创建' : '保存'}
+            {saving ? '保存中…' : isNew ? '创建' : '保存'}
           </button>
         </div>
       </header>
 
-      {loadError && <div style={styles.error}>! {loadError}</div>}
-      {saveError && <div style={styles.error}>! {saveError}</div>}
+      {loadError && <div className="a-error" style={styles.banner}>{loadError}</div>}
+      {saveError && <div className="a-error" style={styles.banner}>{saveError}</div>}
 
       {draftCandidate && (
-        <div style={styles.draftBanner} data-testid="draft-banner">
-          <span style={styles.draftBannerText}>
-            发现未保存的草稿（{fmtAgo(draftCandidate.savedAt)}）。
-          </span>
+        <div
+          className="a-panel a-panel-body"
+          style={styles.draftBanner}
+          data-testid="draft-banner"
+        >
+          <span>发现未保存的草稿({fmtAgo(draftCandidate.savedAt)})。</span>
           <span style={{ flex: 1 }} />
           <button
             type="button"
             onClick={recoverDraft}
-            style={styles.draftBtnPrimary}
+            className="a-btn primary sm"
             data-testid="draft-recover"
           >
             恢复
@@ -388,7 +398,7 @@ export default function PostEditor({ id, onClose, onSaved }) {
           <button
             type="button"
             onClick={discardDraft}
-            style={styles.draftBtnGhost}
+            className="a-btn sm"
             data-testid="draft-discard"
           >
             丢弃
@@ -397,37 +407,41 @@ export default function PostEditor({ id, onClose, onSaved }) {
       )}
 
       {draftSavedAt && !draftCandidate && (
-        <div style={styles.draftStatus} data-testid="draft-status">
+        <div className="a-muted" style={styles.banner} data-testid="draft-status">
           已自动保存 · {fmtAgo(draftSavedAt)}
         </div>
       )}
 
-      <div style={styles.fieldsStrip} data-testid="post-fields-strip">
-        <label style={styles.fieldGroup}>
-          <span style={styles.fieldLabel}>status</span>
+      <div
+        className="a-panel a-panel-body"
+        style={styles.fieldsStrip}
+        data-testid="post-fields-strip"
+      >
+        <label className="a-field" style={styles.fieldGroup}>
+          <span className="a-muted">状态</span>
           <select
             value={fm.status || ''}
             onChange={(e) => updateField('status', e.target.value)}
-            style={styles.select}
+            className="a-select"
             data-testid="status-select"
           >
             {!fm.status && <option value="">—</option>}
             {STATUS_VALUES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {STATUS_LABELS[s] || s}
               </option>
             ))}
           </select>
         </label>
 
         {fm.status === 'scheduled' && (
-          <label style={styles.fieldGroup}>
-            <span style={styles.fieldLabel}>scheduled_at</span>
+          <label className="a-field" style={styles.fieldGroup}>
+            <span className="a-muted">发布时间</span>
             <input
               type="datetime-local"
               value={scheduledLocal}
               onChange={(e) => updateField('scheduled_at', e.target.value)}
-              style={styles.dateInput}
+              className="a-input mono"
               data-testid="scheduled-at-input"
             />
           </label>
@@ -454,30 +468,33 @@ export default function PostEditor({ id, onClose, onSaved }) {
       </div>
 
       {isNew && (
-        <label style={styles.overwriteRow}>
-          <input
-            type="checkbox"
-            checked={overwrite}
-            onChange={(e) => setOverwrite(e.target.checked)}
+        <label className="a-muted" style={styles.overwriteRow}>
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={overwrite}
+            className={`a-cb${overwrite ? ' on' : ''}`}
+            onClick={() => setOverwrite((v) => !v)}
+            data-testid="overwrite-toggle"
           />
-          <span>overwrite if id already exists</span>
+          <span>id 已存在时覆盖</span>
         </label>
       )}
 
       <div style={styles.cols}>
-        <div style={styles.col}>
-          <div style={styles.colHead}>
-            <span>markdown source</span>
+        <div className="a-field" style={styles.col}>
+          <span className="a-muted" style={styles.colHead}>
+            Markdown 源码
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
-              style={styles.colHeadBtn}
+              className="a-btn sm"
               title="从媒体库插入图片 (⌘ I)"
               data-testid="insert-image-btn"
             >
               插入图片
             </button>
-          </div>
+          </span>
           <textarea
             ref={textareaRef}
             value={markdown}
@@ -487,48 +504,51 @@ export default function PostEditor({ id, onClose, onSaved }) {
             }}
             onKeyDown={onTextareaKeyDown}
             spellCheck={false}
+            className="a-input a-textarea mono"
             style={styles.textarea}
-            placeholder="--- frontmatter ---\nbody…"
+            placeholder="--- frontmatter ---&#10;正文…"
           />
         </div>
-        <div style={styles.col}>
-          <div style={styles.colHead}>
-            preview {previewing && <span style={styles.dim}>· rendering…</span>}
-          </div>
-          <div style={styles.preview}>
-            {previewError && (
-              <div style={styles.previewError}>preview error: {previewError}</div>
-            )}
-            {preview?.errors?.length > 0 && (
-              <div style={styles.previewError}>
-                <strong>errors:</strong>
-                <ul style={styles.errList}>
-                  {preview.errors.map((e, i) => (
-                    <li key={i}>{e}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {fmInfo && (
-              <div style={styles.fmCard}>
-                <div style={styles.fmTitle}>{fmInfo.title}</div>
-                {fmInfo.subtitle && (
-                  <div style={styles.fmSub}>{fmInfo.subtitle}</div>
-                )}
-                <div style={styles.fmMeta}>
-                  <span>id: {fmInfo.id}</span>
-                  <span>tag: {fmInfo.tag}</span>
-                  <span>date: {fmInfo.date}</span>
-                  <span>lang: {fmInfo.lang}</span>
-                  {fmInfo.read && <span>read: {fmInfo.read}</span>}
-                  {fmInfo.status && <span>status: {fmInfo.status}</span>}
+        <div className="a-field" style={styles.col}>
+          <span className="a-muted" style={styles.colHead}>
+            预览 {previewing && <span>· 渲染中…</span>}
+          </span>
+          <div className="a-panel" style={styles.preview}>
+            <div className="a-panel-body">
+              {previewError && (
+                <div className="a-error" style={styles.banner}>预览失败：{previewError}</div>
+              )}
+              {preview?.errors?.length > 0 && (
+                <div className="a-error" style={styles.banner}>
+                  <strong>解析错误</strong>
+                  <ul style={styles.errList}>
+                    {preview.errors.map((e, i) => (
+                      <li key={i}>{e}</li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
-            )}
-            {preview?.body && <BlockRenderer blocks={preview.body} />}
-            {!preview && !previewError && (
-              <div style={styles.muted}>start typing to see preview…</div>
-            )}
+              )}
+              {fmInfo && (
+                <div className="a-panel a-panel-body a-page-head" style={styles.fmCard}>
+                  <div className="a-page-head-row">
+                    <h2>{fmInfo.title}</h2>
+                  </div>
+                  {fmInfo.subtitle && <div className="a-page-sub">{fmInfo.subtitle}</div>}
+                  <div className="a-muted" style={styles.fmMeta}>
+                    <span className="a-num">{fmInfo.id}</span>
+                    <span>{fmInfo.tag}</span>
+                    <span className="a-num">{fmInfo.date}</span>
+                    <span className="a-num">{fmInfo.lang}</span>
+                    {fmInfo.read && <span className="a-num">{fmInfo.read}</span>}
+                    {fmInfo.status && <StatusPill status={fmInfo.status} />}
+                  </div>
+                </div>
+              )}
+              {preview?.body && <BlockRenderer blocks={preview.body} />}
+              {!preview && !previewError && (
+                <div className="a-empty">开始输入即可看到预览…</div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -556,15 +576,41 @@ function fmtAgo(ts) {
 
 function ToggleField({ name, checked, onChange }) {
   return (
-    <label style={styles.fieldGroup} data-testid={`toggle-${name}`}>
-      <span style={styles.fieldLabel}>{name}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        style={styles.toggle}
+    <label className="a-field" style={styles.fieldGroup} data-testid={`toggle-${name}`}>
+      <span className="a-muted">{TOGGLE_LABELS[name] || name}</span>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        aria-label={TOGGLE_LABELS[name] || name}
+        className={`a-cb${checked ? ' on' : ''}`}
+        onClick={() => onChange(!checked)}
+        data-testid={`toggle-input-${name}`}
       />
     </label>
+  );
+}
+
+// 状态 / 开关的中文文案。frontmatter 里存的仍是英文枚举值,只有 UI 换皮。
+const STATUS_LABELS = { published: '已发布', draft: '草稿', scheduled: '定时' };
+const STATUS_PILL = {
+  published: { cls: 'ok', label: '已发布' },
+  draft: { cls: 'draft', label: '草稿' },
+  scheduled: { cls: 'sched', label: '定时' },
+};
+const TOGGLE_LABELS = {
+  featured: '精选',
+  private: '私密',
+  comments_enabled: '开放评论',
+};
+
+function StatusPill({ status }) {
+  const meta = STATUS_PILL[status] || { cls: 'neutral', label: status || '未设置' };
+  return (
+    <span className={`a-pill ${meta.cls}`} data-testid="editor-status-pill">
+      <i />
+      {meta.label}
+    </span>
   );
 }
 
@@ -612,7 +658,7 @@ function Block({ block }) {
     case 'fenced_code':
     case 'block_code':
       return (
-        <pre style={blockStyles.code}>
+        <pre className="a-panel" style={blockStyles.code}>
           <code>{block.text || block.raw || ''}</code>
         </pre>
       );
@@ -627,7 +673,7 @@ function Block({ block }) {
       );
     case 'thematic_break':
     case 'hr':
-      return <hr style={blockStyles.hr} />;
+      return <hr className="a-divider" style={blockStyles.hr} />;
     case 'image':
       return (
         <img
@@ -638,7 +684,7 @@ function Block({ block }) {
       );
     default:
       return (
-        <pre style={blockStyles.unknown}>
+        <pre className="a-panel" style={blockStyles.unknown}>
           {JSON.stringify(block, null, 2)}
         </pre>
       );
@@ -669,7 +715,7 @@ function renderInlines(children) {
         );
       case 'link':
         return (
-          <a key={i} href={c.url || c.href} style={blockStyles.link}>
+          <a key={i} href={c.url || c.href} className="a-link">
             {renderInlines(c.children) || c.text}
           </a>
         );
@@ -688,147 +734,35 @@ function renderInlines(children) {
   });
 }
 
+// 只保留布局(排布/间距/尺寸)。颜色、字体、边框、圆角一律走 a-* 类与
+// admin.css 的令牌。
 const styles = {
   header: {
     display: 'flex',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    marginBottom: 16,
     gap: 12,
   },
-  h1: { fontSize: 18, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  wcInline: { color: 'var(--fg-4)', fontVariantNumeric: 'tabular-nums' },
-  headerBtns: { display: 'flex', gap: 8 },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '8px 14px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontFamily: 'inherit',
-    letterSpacing: '0.04em',
-  },
-  btnGhost: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '8px 14px',
-    borderRadius: 4,
-    fontSize: 12,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-  },
-  btnGhostLink: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '8px 14px',
-    borderRadius: 4,
-    fontSize: 12,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    textDecoration: 'none',
-    display: 'inline-flex',
-    alignItems: 'center',
-  },
+  headerBtns: { display: 'flex', gap: 8, flexWrap: 'wrap' },
+  banner: { marginBottom: 12 },
   draftBanner: {
     display: 'flex',
     alignItems: 'center',
     gap: 10,
-    padding: '8px 12px',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    background: 'color-mix(in oklab, var(--accent) 12%, transparent)',
-    borderRadius: 4,
     marginBottom: 12,
-    fontSize: 11,
-    color: 'var(--fg)',
-  },
-  draftBannerText: { color: 'var(--fg-2)' },
-  draftBtnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    border: 0,
-    padding: '4px 12px',
-    borderRadius: 3,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  draftBtnGhost: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '4px 12px',
-    borderRadius: 3,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  draftStatus: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    marginBottom: 10,
-    fontStyle: 'italic',
   },
   fieldsStrip: {
     display: 'flex',
-    gap: 16,
+    gap: 18,
     flexWrap: 'wrap',
-    alignItems: 'center',
-    padding: '10px 12px',
-    border: '1px solid var(--line)',
-    borderRadius: 4,
-    background: 'var(--bg-2)',
-    marginBottom: 12,
+    alignItems: 'flex-end',
+    marginBottom: 14,
   },
-  fieldGroup: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    fontSize: 11,
-    color: 'var(--fg-3)',
-  },
-  fieldLabel: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  select: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '4px 8px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 3,
-    outline: 'none',
-  },
-  dateInput: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '4px 8px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 3,
-    outline: 'none',
-  },
-  toggle: {
-    cursor: 'pointer',
-    accentColor: 'var(--accent)',
-  },
+  fieldGroup: { margin: 0, minWidth: 0 },
   overwriteRow: {
     display: 'flex',
     alignItems: 'center',
     gap: 8,
-    fontSize: 11,
-    color: 'var(--fg-3)',
     marginBottom: 12,
   },
   cols: {
@@ -837,138 +771,37 @@ const styles = {
     gap: 14,
     minHeight: 540,
   },
-  col: {
-    display: 'flex',
-    flexDirection: 'column',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    background: 'var(--bg-2)',
-    overflow: 'hidden',
-    minWidth: 0,
-  },
+  col: { margin: 0, minWidth: 0 },
   colHead: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    padding: '6px 12px',
-    borderBottom: '1px solid var(--line)',
-    background: 'var(--bg)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
     minHeight: 28,
   },
-  colHeadBtn: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '3px 9px',
-    borderRadius: 3,
-    fontSize: 10,
-    fontFamily: 'inherit',
-    letterSpacing: '0.04em',
-    cursor: 'pointer',
-    textTransform: 'none',
-  },
-  textarea: {
-    flex: 1,
-    background: 'var(--bg)',
-    border: 0,
-    color: 'var(--fg)',
-    padding: '12px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    lineHeight: 1.55,
-    outline: 'none',
-    resize: 'vertical',
-    minHeight: 500,
-  },
-  preview: {
-    flex: 1,
-    padding: '14px 16px',
-    fontSize: 13,
-    color: 'var(--fg-2)',
-    overflow: 'auto',
-    minHeight: 500,
-  },
-  previewError: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '8px 10px',
-    borderRadius: 4,
-    marginBottom: 10,
-  },
+  textarea: { flex: 1, minHeight: 500 },
+  preview: { flex: 1, overflow: 'auto', minHeight: 500 },
   errList: { margin: '4px 0 0 16px', padding: 0 },
-  fmCard: {
-    border: '1px solid var(--line)',
-    borderRadius: 4,
-    padding: '10px 12px',
-    marginBottom: 12,
-    background: 'var(--bg)',
-  },
-  fmTitle: { fontSize: 16, fontWeight: 600, color: 'var(--fg)' },
-  fmSub: { fontSize: 12, color: 'var(--fg-3)', marginTop: 2 },
+  fmCard: { marginBottom: 12 },
   fmMeta: {
     marginTop: 8,
     display: 'flex',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 10,
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.04em',
-  },
-  muted: { color: 'var(--fg-4)', fontSize: 12 },
-  dim: { color: 'var(--fg-4)', fontSize: 10, marginLeft: 6 },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-    marginBottom: 14,
   },
 };
 
+// 预览区渲染的是文章正文,不是后台控件:排版靠 UA 默认 + 布局内联,
+// 代码块/行内码用浏览器默认等宽字体,链接用 .a-link。
 const blockStyles = {
-  heading: { color: 'var(--fg)', margin: '14px 0 8px' },
-  p: { margin: '8px 0', color: 'var(--fg-2)', lineHeight: 1.6 },
-  list: { margin: '8px 0', paddingLeft: 22, color: 'var(--fg-2)' },
-  code: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    padding: '10px 12px',
-    fontSize: 11,
-    overflow: 'auto',
-    borderRadius: 4,
-    color: 'var(--fg-2)',
-  },
-  codespan: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    padding: '0 4px',
-    fontSize: 11,
-    borderRadius: 3,
-  },
-  quote: {
-    borderLeft: '2px solid var(--line-2)',
-    margin: '8px 0',
-    padding: '0 12px',
-    color: 'var(--fg-3)',
-  },
-  hr: { border: 0, borderTop: '1px dashed var(--line-2)', margin: '14px 0' },
-  link: { color: 'var(--accent)' },
-  img: { maxWidth: '100%', borderRadius: 4 },
-  unknown: {
-    background: 'var(--bg)',
-    border: '1px dashed var(--line-2)',
-    padding: '6px 8px',
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    overflow: 'auto',
-    borderRadius: 4,
-  },
+  heading: { margin: '14px 0 8px' },
+  p: { margin: '8px 0', lineHeight: 1.6 },
+  list: { margin: '8px 0', paddingLeft: 22 },
+  code: { padding: '10px 12px', overflow: 'auto' },
+  codespan: { padding: '0 4px' },
+  quote: { margin: '8px 0', padding: '0 12px' },
+  hr: { margin: '14px 0' },
+  img: { maxWidth: '100%' },
+  unknown: { padding: '6px 8px', overflow: 'auto' },
 };

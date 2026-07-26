@@ -41,7 +41,7 @@ export default function Integrations() {
   return (
     <div>
       <ProviderOrderBar />
-      <div style={styles.grid}>
+      <div style={gridStyle}>
         <GithubCard />
         <AnthropicCard />
         {PROVIDERS.map((provider) => (
@@ -129,65 +129,65 @@ function ProviderOrderBar() {
   }
 
   return (
-    <section style={styles.orderBar} data-testid="provider-order-bar">
-      <div style={styles.orderHead}>
-        <span style={styles.orderTitle}>调用优先级</span>
-        <span style={styles.orderHint}>
-          宠物对话依次尝试各 provider；越靠左,优先级越高。
-        </span>
+    <section className="a-panel" style={{ marginBottom: 14 }} data-testid="provider-order-bar">
+      <div className="a-panel-head">
+        <b>调用优先级</b>
+        <span className="a-muted">宠物对话依次尝试各 provider;越靠前,优先级越高。</span>
       </div>
-      {loading && <div style={styles.muted}>加载中...</div>}
-      {!loading && (
-        <div style={styles.orderList} data-testid="provider-order-list">
-          {order.map((name, idx) => (
-            <div
-              key={name}
-              style={styles.orderItem}
-              data-testid={`provider-order-${idx}`}
-              data-name={name}
+      <div className="a-panel-body">
+        {loading && <div className="a-muted">加载中…</div>}
+        {!loading && (
+          <div style={orderListStyle} data-testid="provider-order-list">
+            {order.map((name, idx) => (
+              <div
+                key={name}
+                style={orderItemStyle}
+                data-testid={`provider-order-${idx}`}
+                data-name={name}
+              >
+                <span className="a-num" style={{ color: 'var(--acc)', fontSize: 11 }}>{idx + 1}</span>
+                <span style={{ marginRight: 2 }}>{PROVIDER_LABELS[name] || name}</span>
+                <button
+                  type="button"
+                  onClick={() => move(idx, -1)}
+                  disabled={idx === 0 || saving}
+                  className="a-btn sm"
+                  title="上移"
+                  data-testid={`provider-up-${name}`}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(idx, +1)}
+                  disabled={idx === order.length - 1 || saving}
+                  className="a-btn sm"
+                  title="下移"
+                  data-testid={`provider-down-${name}`}
+                >
+                  ↓
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {!loading && (
+          <div style={orderActionsStyle}>
+            {notice && <Notice>{notice}</Notice>}
+            {error && <div className="a-error">{error}</div>}
+            <span style={{ flex: 1 }} />
+            <button
+              type="button"
+              onClick={onSave}
+              disabled={!dirty || saving}
+              className="a-btn primary"
+              data-testid="provider-order-save"
             >
-              <span style={styles.orderRank}>{idx + 1}</span>
-              <span style={styles.orderName}>{PROVIDER_LABELS[name] || name}</span>
-              <button
-                type="button"
-                onClick={() => move(idx, -1)}
-                disabled={idx === 0 || saving}
-                style={styles.orderBtn}
-                title="上移"
-                data-testid={`provider-up-${name}`}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                onClick={() => move(idx, +1)}
-                disabled={idx === order.length - 1 || saving}
-                style={styles.orderBtn}
-                title="下移"
-                data-testid={`provider-down-${name}`}
-              >
-                ↓
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {!loading && (
-        <div style={styles.orderActions}>
-          {notice && <span style={styles.notice}>{notice}</span>}
-          {error && <span style={styles.error}>! {error}</span>}
-          <span style={{ flex: 1 }} />
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={!dirty || saving}
-            style={styles.btnPrimary}
-            data-testid="provider-order-save"
-          >
-            {saving ? '保存中...' : '保存优先级'}
-          </button>
-        </div>
-      )}
+              {saving ? '保存中…' : '保存优先级'}
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -251,7 +251,7 @@ function GithubCard() {
       });
       setData(res);
       setToken('');
-      setNotice('已保存，并已触发首次同步。');
+      setNotice('已保存,并已触发首次同步。');
     } catch (err) {
       setError(err?.detail || err?.message || '保存失败');
     } finally {
@@ -277,7 +277,7 @@ function GithubCard() {
 
   return (
     <Card title="GitHub" subtitle="贡献图和仓库同步">
-      {loading && <div style={styles.muted}>加载中...</div>}
+      {loading && <div className="a-muted">加载中…</div>}
       {!loading && (
         <>
           <StatusRow
@@ -286,61 +286,64 @@ function GithubCard() {
             lastAt={data?.last_synced_at}
             error={data?.last_error}
           />
-          <form onSubmit={onSave} style={styles.form} noValidate>
-            <label style={styles.label}>
-              <span style={styles.labelText}>用户名</span>
+          <form onSubmit={onSave} noValidate>
+            <div className="a-field">
+              <label htmlFor="gh-username">用户名</label>
               <input
+                id="gh-username"
+                className="a-input"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="octocat"
-                style={styles.input}
                 required
               />
-            </label>
-            <label style={styles.label}>
-              <span style={styles.labelText}>访问令牌</span>
+            </div>
+            <div className="a-field">
+              <label htmlFor="gh-token">访问令牌</label>
               <input
+                id="gh-token"
+                className="a-input mono"
                 type="password"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={data?.username ? '已保存，重新输入可更新' : 'ghp_...'}
-                style={styles.input}
+                placeholder={data?.username ? '已保存,重新输入可更新' : 'ghp_...'}
                 autoComplete="new-password"
                 required
               />
-            </label>
-            {notice && <div style={styles.notice}>{notice}</div>}
-            {error && <div style={styles.error}>! {error}</div>}
+            </div>
+            {notice && <Notice>{notice}</Notice>}
+            {error && <div className="a-error">{error}</div>}
             {testResult && (
               <div
-                style={testResult.ok ? styles.notice : styles.error}
+                className={testResult.ok ? undefined : 'a-error'}
+                style={testResult.ok ? noticeStyle : null}
                 data-testid="test-github-result"
                 data-ok={testResult.ok ? 'true' : 'false'}
               >
                 {testResult.ok ? '✓ 连接正常' : `✗ ${testResult.error || '失败'}`}
               </div>
             )}
-            <div style={styles.actions}>
-              <button type="submit" disabled={saving || !token} style={styles.btnPrimary}>
-                {saving ? '保存中...' : '保存'}
+            <div style={actionsStyle}>
+              <button type="submit" disabled={saving || !token} className="a-btn primary">
+                {saving ? '保存中…' : '保存'}
               </button>
               <button
                 type="button"
                 onClick={onTest}
                 disabled={testing || !username || !token}
-                style={styles.btnSecondary}
+                className="a-btn"
                 data-testid="test-github"
               >
-                {testing ? '测试中...' : '测试连接'}
+                {testing ? '测试中…' : '测试连接'}
               </button>
               <button
                 type="button"
                 onClick={onSync}
                 disabled={syncing || !data?.username}
-                style={styles.btnSecondary}
+                className="a-btn"
               >
-                {syncing ? '同步中...' : '立即同步'}
+                {syncing ? '同步中…' : '立即同步'}
               </button>
             </div>
           </form>
@@ -421,7 +424,7 @@ function AnthropicCard() {
 
   return (
     <Card title="Anthropic" subtitle="宠物对话主模型">
-      {loading && <div style={styles.muted}>加载中...</div>}
+      {loading && <div className="a-muted">加载中…</div>}
       {!loading && (
         <>
           <StatusRow
@@ -429,52 +432,55 @@ function AnthropicCard() {
             status={data?.last_status}
             error={data?.last_error}
           />
-          <form onSubmit={onSave} style={styles.form} noValidate>
-            <label style={styles.label}>
-              <span style={styles.labelText}>API Key</span>
+          <form onSubmit={onSave} noValidate>
+            <div className="a-field">
+              <label htmlFor="anthropic-key">API Key</label>
               <input
+                id="anthropic-key"
+                className="a-input mono"
                 type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder={data?.model ? '已保存，重新输入可更新' : 'sk-ant-...'}
-                style={styles.input}
+                placeholder={data?.model ? '已保存,重新输入可更新' : 'sk-ant-...'}
                 autoComplete="new-password"
                 required
               />
-            </label>
-            <label style={styles.label}>
-              <span style={styles.labelText}>模型（可选）</span>
+            </div>
+            <div className="a-field">
+              <label htmlFor="anthropic-model">模型(可选)</label>
               <input
+                id="anthropic-model"
+                className="a-input mono"
                 type="text"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder="claude-haiku-4-5-20251001"
-                style={styles.input}
               />
-            </label>
-            {notice && <div style={styles.notice}>{notice}</div>}
-            {error && <div style={styles.error}>! {error}</div>}
+            </div>
+            {notice && <Notice>{notice}</Notice>}
+            {error && <div className="a-error">{error}</div>}
             {testResult && (
               <div
-                style={testResult.ok ? styles.notice : styles.error}
+                className={testResult.ok ? undefined : 'a-error'}
+                style={testResult.ok ? noticeStyle : null}
                 data-testid="test-anthropic-result"
                 data-ok={testResult.ok ? 'true' : 'false'}
               >
                 {testResult.ok ? '✓ 连接正常' : `✗ ${testResult.error || '失败'}`}
               </div>
             )}
-            <div style={styles.actions}>
-              <button type="submit" disabled={saving || !apiKey} style={styles.btnPrimary}>
-                {saving ? '保存中...' : '保存'}
+            <div style={actionsStyle}>
+              <button type="submit" disabled={saving || !apiKey} className="a-btn primary">
+                {saving ? '保存中…' : '保存'}
               </button>
               <button
                 type="button"
                 onClick={onTest}
                 disabled={testing || !apiKey}
-                style={styles.btnSecondary}
+                className="a-btn"
                 data-testid="test-anthropic"
               >
-                {testing ? '测试中...' : '测试连接'}
+                {testing ? '测试中…' : '测试连接'}
               </button>
             </div>
           </form>
@@ -558,7 +564,7 @@ function ProviderCard({ provider }) {
 
   return (
     <Card title={provider.title} subtitle={provider.subtitle}>
-      {loading && <div style={styles.muted}>加载中...</div>}
+      {loading && <div className="a-muted">加载中…</div>}
       {!loading && (
         <>
           <StatusRow
@@ -567,60 +573,65 @@ function ProviderCard({ provider }) {
             lastAt={data?.last_synced_at}
             error={data?.last_error}
           />
-          <form onSubmit={onSave} style={styles.form} noValidate>
-            <label style={styles.label}>
-              <span style={styles.labelText}>API Key</span>
+          <form onSubmit={onSave} noValidate>
+            <div className="a-field">
+              <label htmlFor={`${provider.name}-key`}>API Key</label>
               <input
+                id={`${provider.name}-key`}
+                className="a-input mono"
                 type="password"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={data?.configured ? '已保存，重新输入可更新' : provider.tokenPlaceholder}
-                style={styles.input}
+                placeholder={data?.configured ? '已保存,重新输入可更新' : provider.tokenPlaceholder}
                 autoComplete="new-password"
                 required
               />
-            </label>
-            <label style={styles.label}>
-              <span style={styles.labelText}>{provider.modelRequired ? '模型 / Endpoint ID' : '模型（可选）'}</span>
+            </div>
+            <div className="a-field">
+              <label htmlFor={`${provider.name}-model`}>
+                {provider.modelRequired ? '模型 / Endpoint ID' : '模型(可选)'}
+              </label>
               <input
+                id={`${provider.name}-model`}
+                className="a-input mono"
                 type="text"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder={provider.modelPlaceholder}
-                style={styles.input}
                 required={provider.modelRequired}
               />
-            </label>
-            {provider.modelRequired && (
-              <div style={styles.hint}>豆包需要填写火山方舟 Endpoint ID，不能使用默认模型。</div>
-            )}
-            {notice && <div style={styles.notice}>{notice}</div>}
-            {error && <div style={styles.error}>! {error}</div>}
+              {provider.modelRequired && (
+                <span className="hint">豆包需要填写火山方舟 Endpoint ID,不能使用默认模型。</span>
+              )}
+            </div>
+            {notice && <Notice>{notice}</Notice>}
+            {error && <div className="a-error">{error}</div>}
             {testResult && (
               <div
-                style={testResult.ok ? styles.notice : styles.error}
+                className={testResult.ok ? undefined : 'a-error'}
+                style={testResult.ok ? noticeStyle : null}
                 data-testid={`test-${provider.name}-result`}
                 data-ok={testResult.ok ? 'true' : 'false'}
               >
                 {testResult.ok ? '✓ 连接正常' : `✗ ${testResult.error || '失败'}`}
               </div>
             )}
-            <div style={styles.actions}>
+            <div style={actionsStyle}>
               <button
                 type="submit"
                 disabled={saving || !token || missingRequiredModel}
-                style={styles.btnPrimary}
+                className="a-btn primary"
               >
-                {saving ? '保存中...' : '保存并验证'}
+                {saving ? '保存中…' : '保存并验证'}
               </button>
               <button
                 type="button"
                 onClick={onTest}
                 disabled={testing || !token || missingRequiredModel}
-                style={styles.btnSecondary}
+                className="a-btn"
                 data-testid={`test-${provider.name}`}
               >
-                {testing ? '测试中...' : '测试连接'}
+                {testing ? '测试中…' : '测试连接'}
               </button>
             </div>
           </form>
@@ -632,40 +643,40 @@ function ProviderCard({ provider }) {
 
 function Card({ title, subtitle, children }) {
   return (
-    <section style={styles.card}>
-      <div style={styles.cardHead}>
-        <div style={styles.cardTitle}>{title}</div>
-        {subtitle && <div style={styles.cardSubtitle}>{subtitle}</div>}
+    <section className="a-panel">
+      <div className="a-panel-head">
+        <b>{title}</b>
+        {subtitle && <span className="a-muted">{subtitle}</span>}
       </div>
-      <div style={styles.cardBody}>{children}</div>
+      <div className="a-panel-body">{children}</div>
     </section>
   );
 }
 
 function StatusRow({ connected, status, lastAt, error }) {
-  const color = error
-    ? 'var(--danger)'
-    : connected
-    ? 'var(--accent)'
-    : 'var(--fg-4)';
+  const tone = error ? 'danger' : connected ? 'ok' : 'neutral';
   const label = error ? '异常' : connected ? '已配置' : '未配置';
   return (
-    <div style={styles.statusRow}>
-      <span style={{ ...styles.statusDot, background: color, boxShadow: `0 0 6px ${color}` }} />
-      <span style={{ color: 'var(--fg-2)' }}>{label}</span>
+    <div style={statusRowStyle}>
+      <span className={`a-pill ${tone}`}><i />{label}</span>
       {status && (
-        <span style={styles.statusMeta}>
-          状态: <span style={{ color: 'var(--fg-2)' }}>{status}</span>
+        <span className="a-muted">
+          状态 <span className="a-num">{status}</span>
         </span>
       )}
       {lastAt && (
-        <span style={styles.statusMeta}>
-          上次同步: <span style={{ color: 'var(--fg-2)' }}>{fmtDate(lastAt)}</span>
+        <span className="a-muted">
+          上次同步 <span className="a-num">{fmtDate(lastAt)}</span>
         </span>
       )}
-      {error && <span style={styles.statusErr}>{error}</span>}
+      {error && <span style={{ color: 'var(--red)', fontSize: 12 }}>{error}</span>}
     </div>
   );
+}
+
+// admin.css 还没有「成功/提示」条的公共类,先用令牌拼一个本地样式。
+function Notice({ children }) {
+  return <div style={noticeStyle}>{children}</div>;
 }
 
 function fmtDate(iso) {
@@ -678,160 +689,43 @@ function fmtDate(iso) {
   }
 }
 
-const styles = {
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
-    gap: 14,
-  },
-  orderBar: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '12px 16px',
-    marginBottom: 14,
-  },
-  orderHead: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 12,
-    marginBottom: 8,
-  },
-  orderTitle: {
-    fontSize: 12,
-    fontWeight: 600,
-    color: 'var(--fg)',
-  },
-  orderHint: { fontSize: 11, color: 'var(--fg-3)' },
-  orderList: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  orderItem: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-    padding: '4px 8px',
-    background: 'var(--bg-3)',
-    border: '1px solid var(--line-2)',
-    borderRadius: 4,
-    fontSize: 12,
-  },
-  orderRank: {
-    color: 'var(--accent)',
-    fontVariantNumeric: 'tabular-nums',
-    fontSize: 10,
-    fontWeight: 600,
-  },
-  orderName: { color: 'var(--fg)', marginRight: 4 },
-  orderBtn: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '0 6px',
-    borderRadius: 3,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-    height: 18,
-    lineHeight: '14px',
-  },
-  orderActions: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 10,
-    fontSize: 11,
-  },
-  card: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '14px 16px',
-  },
-  cardHead: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 10,
-    paddingBottom: 8,
-    marginBottom: 10,
-    borderBottom: '1px dashed var(--line)',
-  },
-  cardTitle: { fontSize: 14, color: 'var(--fg)', fontWeight: 600 },
-  cardSubtitle: { fontSize: 11, color: 'var(--fg-4)' },
-  cardBody: { display: 'flex', flexDirection: 'column', gap: 12 },
-  statusRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    flexWrap: 'wrap',
-    fontSize: 11,
-    color: 'var(--fg-3)',
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 999,
-  },
-  statusMeta: { color: 'var(--fg-4)' },
-  statusErr: { color: 'var(--danger)' },
-  form: { display: 'flex', flexDirection: 'column', gap: 10 },
-  label: { display: 'flex', flexDirection: 'column', gap: 4 },
-  labelText: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  input: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-  },
-  actions: { display: 'flex', gap: 8, marginTop: 4 },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '7px 12px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    letterSpacing: '0.04em',
-  },
-  btnSecondary: {
-    background: 'transparent',
-    color: 'var(--fg-2)',
-    padding: '7px 12px',
-    border: '1px solid var(--line-2)',
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontFamily: 'inherit',
-  },
-  notice: {
-    fontSize: 11,
-    color: 'var(--accent)',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    background: 'color-mix(in oklab, var(--accent) 10%, transparent)',
-    padding: '6px 10px',
-    borderRadius: 4,
-  },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 11,
-    border: '1px solid var(--danger)',
-    padding: '6px 10px',
-    borderRadius: 4,
-    background: 'color-mix(in oklab, var(--danger) 10%, transparent)',
-  },
-  hint: { color: 'var(--fg-4)', fontSize: 11, lineHeight: 1.6 },
-  muted: { color: 'var(--fg-3)', fontSize: 12 },
+const gridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+  gap: 14,
+};
+const orderListStyle = { display: 'flex', flexWrap: 'wrap', gap: 8 };
+const orderItemStyle = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  padding: '4px 8px',
+  background: 'var(--bg2)',
+  border: '1px solid var(--line2)',
+  borderRadius: 7,
+  fontSize: 13,
+};
+const orderActionsStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  marginTop: 12,
+  flexWrap: 'wrap',
+};
+const statusRowStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  flexWrap: 'wrap',
+  marginBottom: 14,
+};
+const actionsStyle = { display: 'flex', gap: 8, flexWrap: 'wrap' };
+const noticeStyle = {
+  fontSize: 12,
+  color: 'var(--acc)',
+  border: '1px solid rgba(87, 217, 147, 0.4)',
+  background: 'var(--acc-dim)',
+  padding: '8px 12px',
+  borderRadius: 7,
+  marginBottom: 14,
 };

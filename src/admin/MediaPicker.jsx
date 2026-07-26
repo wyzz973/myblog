@@ -44,44 +44,102 @@ export default function MediaPicker({
   if (!open) return null;
 
   return (
-    <div style={styles.shell} onClick={onClose} data-testid="media-picker">
-      <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div style={styles.head}>
-          <span style={styles.title}>{title}</span>
-          <button type="button" onClick={onClose} style={styles.iconBtn}>
-            关闭 ✕
+    <div
+      className="palette-bg"
+      data-testid="media-picker"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        style={modalPanel}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="a-panel-head">
+          <b>{title}</b>
+          <button type="button" className="a-btn sm ghost" onClick={onClose}>
+            关闭
           </button>
         </div>
-        <div style={styles.body}>
-          {items === null && !error && <div style={styles.muted}>加载图片中…</div>}
-          {error && <div style={styles.error}>错误：{error}</div>}
+
+        <div className="a-panel-body" style={{ overflow: 'auto', flex: 1 }}>
+          {items === null && !error && <div className="a-empty">加载图片中…</div>}
+          {error && <div className="a-error">错误:{error}</div>}
           {items && items.length === 0 && (
-            <div style={styles.muted}>媒体库还没有图片 — 请先在「媒体」上传。</div>
+            <div className="a-empty">媒体库还没有图片 —— 请先在「媒体」上传。</div>
           )}
           {items && items.length > 0 && (
-            <div style={styles.grid}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+                gap: 10,
+              }}
+            >
               {items.map((m) => {
                 const active = current != null && m.id === current;
                 return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => onPick(m)}
-                    style={{ ...styles.tile, ...(active ? styles.tileActive : null) }}
-                    title={`${m.filename} · ${m.alt || '无 alt'}`}
-                    data-testid={`media-tile-${m.id}`}
-                  >
-                    <img src={mediaUrl(m)} alt={m.alt || m.filename} style={styles.img} />
-                    <div style={styles.cap}>{m.filename}</div>
-                  </button>
+                  <div key={m.id} style={{ position: 'relative', minWidth: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => onPick(m)}
+                      className="a-btn"
+                      title={`${m.filename} · ${m.alt || '无 alt'}`}
+                      data-testid={`media-tile-${m.id}`}
+                      data-active={active ? 'true' : 'false'}
+                      style={{
+                        display: 'block',
+                        padding: 0,
+                        width: '100%',
+                        overflow: 'hidden',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <img
+                        src={mediaUrl(m)}
+                        alt={m.alt || m.filename}
+                        style={{
+                          display: 'block',
+                          width: '100%',
+                          aspectRatio: '1 / 1',
+                          objectFit: 'cover',
+                        }}
+                      />
+                      <span
+                        className="a-muted"
+                        style={{
+                          display: 'block',
+                          padding: '5px 8px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {m.filename}
+                      </span>
+                    </button>
+                    {active && (
+                      <span
+                        className="a-pill ok"
+                        style={{ position: 'absolute', left: 8, top: 8 }}
+                      >
+                        <i />
+                        当前
+                      </span>
+                    )}
+                  </div>
                 );
               })}
             </div>
           )}
         </div>
-        <div style={styles.foot}>
+
+        <hr className="a-divider" style={{ margin: 0 }} />
+        <div style={{ padding: '13px 18px', display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ flex: 1 }} />
-          <button type="button" style={styles.btn} onClick={onClose}>
+          <button type="button" className="a-btn sm" onClick={onClose}>
             取消
           </button>
         </div>
@@ -90,104 +148,16 @@ export default function MediaPicker({
   );
 }
 
-const styles = {
-  shell: {
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.6)',
-    backdropFilter: 'blur(4px)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    zIndex: 50,
-  },
-  modal: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 8,
-    width: '100%',
-    maxWidth: 720,
-    maxHeight: '85vh',
-    display: 'flex',
-    flexDirection: 'column',
-    fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
-  },
-  head: {
-    padding: '12px 16px',
-    borderBottom: '1px solid var(--line)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  title: { fontSize: 13, color: 'var(--fg)' },
-  iconBtn: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  body: {
-    padding: 16,
-    overflow: 'auto',
-    flex: 1,
-  },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-    gap: 10,
-  },
-  tile: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: 0,
-    overflow: 'hidden',
-    cursor: 'pointer',
-    display: 'flex',
-    flexDirection: 'column',
-    fontFamily: 'inherit',
-  },
-  tileActive: {
-    borderColor: 'var(--accent)',
-    boxShadow: '0 0 0 1px var(--accent) inset',
-  },
-  img: { width: '100%', aspectRatio: '1 / 1', objectFit: 'cover' },
-  cap: {
-    padding: '5px 8px',
-    fontSize: 10,
-    color: 'var(--fg-3)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  foot: {
-    padding: '12px 16px',
-    borderTop: '1px solid var(--line)',
-    display: 'flex',
-    gap: 8,
-    alignItems: 'center',
-  },
-  btn: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '6px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  muted: { color: 'var(--fg-3)', fontSize: 12, padding: '24px 0', textAlign: 'center' },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-  },
+// 弹层外壳:admin.css 目前没有 modal 类,沿用 ui/ConfirmModal 的令牌内联写法。
+const modalPanel = {
+  width: 'min(720px, 94vw)',
+  maxHeight: '80vh',
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--bg1)',
+  border: '1px solid var(--line2)',
+  borderRadius: 10,
+  boxShadow: '0 20px 80px rgba(0, 0, 0, 0.6)',
+  overflow: 'hidden',
+  fontFamily: 'var(--sans)',
 };

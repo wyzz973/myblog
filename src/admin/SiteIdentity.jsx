@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiProfile } from '../api/profile.js';
 import { apiSite } from '../api/site.js';
 import { mediaUrl } from '../api/media.js';
+import SectionHead from './ui/SectionHead.jsx';
 
 const PROFILE_TEXT_FIELDS = [
   { key: 'name', label: '昵称', placeholder: '汪洋' },
@@ -25,15 +26,15 @@ const SITE_TEXT_FIELDS = [
   { key: 'handle', label: '账号 handle', placeholder: 'wangyang' },
   { key: 'tagline', label: '一句话简介', placeholder: 'a short one-liner' },
   { key: 'email', label: '联系邮箱', placeholder: 'you@example.com' },
-  { key: 'github', label: 'github 用户名', placeholder: 'username' },
-  { key: 'footer_note', label: 'footer 文案', placeholder: '' },
+  { key: 'github', label: 'GitHub 用户名', placeholder: 'username' },
+  { key: 'footer_note', label: '页脚文案', placeholder: '' },
   { key: 'icp_beian', label: 'ICP 备案号', placeholder: '蜀ICP备XXXXXXXXX号-1' },
   { key: 'launched_at', label: '上线日期', placeholder: '2026-01-01' },
 ];
 
 const THEME_OPTIONS = [
-  { value: 'dark', label: 'dark' },
-  { value: 'light', label: 'light' },
+  { value: 'dark', label: '深色' },
+  { value: 'light', label: '浅色' },
 ];
 
 function norm(v) {
@@ -185,47 +186,43 @@ export default function SiteIdentity() {
     }
   }
 
-  if (loading) return <div style={styles.muted}>加载站点身份中…</div>;
-  if (error) return <div style={styles.error}>错误：{error}</div>;
-  if (!pDraft || !sDraft) return <div style={styles.muted}>暂无数据</div>;
+  if (loading) return <div className="a-empty">加载站点身份中…</div>;
+  if (error) return <div className="a-error">错误:{error}</div>;
+  if (!pDraft || !sDraft) return <div className="a-empty">暂无数据</div>;
 
   return (
     <div data-testid="site-identity">
-      <header style={styles.header}>
-        <h1 style={styles.h1}>
-          <span style={styles.headN}>04</span>{' '}
-          <span style={styles.headSlash}>/</span> 站点身份
-        </h1>
-        <p style={styles.lead}>
-          首页、Reader、TopBar、footer 的对外身份在这里集中维护。一次保存会同时
-          写入 <code>PUT /profile</code> 和 <code>PUT /site</code>。
-        </p>
-      </header>
+      <SectionHead
+        title="站点身份"
+        lead="首页、阅读页、顶栏和页脚的对外身份在这里集中维护;一次保存会同时写入 PUT /profile 和 PUT /site。"
+      />
 
       <form onSubmit={save}>
-        <Panel title="标识" hint="basic identity">
-          <div style={styles.avatarRow}>
+        <Panel title="标识" hint="头像与称呼">
+          <div style={avatarRowStyle}>
             <AvatarPreview path={pDraft.avatar_path} />
-            <div style={styles.avatarActions}>
-              <button type="button" style={styles.btn} onClick={() => setPickerOpen(true)}>
-                从媒体库选择…
-              </button>
-              {pDraft.avatar_id != null && (
-                <button
-                  type="button"
-                  style={styles.btnGhostDanger}
-                  onClick={() => setPDraft((d) => ({ ...d, avatar_id: null, avatar_path: null }))}
-                >
-                  移除头像
+            <div style={avatarActionsStyle}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="a-btn" onClick={() => setPickerOpen(true)}>
+                  从媒体库选择…
                 </button>
-              )}
-              <div style={styles.avatarPath}>
-                {pDraft.avatar_path || <span style={styles.dim}>未设置头像</span>}
+                {pDraft.avatar_id != null && (
+                  <button
+                    type="button"
+                    className="a-btn danger"
+                    onClick={() => setPDraft((d) => ({ ...d, avatar_id: null, avatar_path: null }))}
+                  >
+                    移除头像
+                  </button>
+                )}
+              </div>
+              <div className="a-muted a-num" style={ellipsisStyle}>
+                {pDraft.avatar_path || <span className="a-muted">未设置头像</span>}
               </div>
             </div>
           </div>
 
-          <div style={styles.grid}>
+          <div style={gridStyle}>
             {PROFILE_TEXT_FIELDS.map((f) => (
               <Field
                 key={f.key}
@@ -238,26 +235,27 @@ export default function SiteIdentity() {
           </div>
         </Panel>
 
-        <Panel title="文案" hint="bio">
-          <label style={styles.labelFull}>
-            <span style={styles.labelText}>个人简介</span>
+        <Panel title="文案" hint="简介与技术标签">
+          <div className="a-field">
+            <label htmlFor="p-bio">个人简介</label>
             <textarea
+              id="p-bio"
+              className="a-textarea"
               rows={5}
               value={pDraft.bio ?? ''}
               onChange={(e) => setProfileField('bio', e.target.value)}
-              style={styles.textarea}
               placeholder="一段描述你自己的话。"
               data-testid="p-bio"
             />
-          </label>
+          </div>
           <StackChipsEditor
             value={pDraft.stack_chips || []}
             onChange={(next) => setProfileField('stack_chips', next)}
           />
         </Panel>
 
-        <Panel title="站点" hint="public site">
-          <div style={styles.grid}>
+        <Panel title="站点" hint="公开站信息">
+          <div style={gridStyle}>
             {SITE_TEXT_FIELDS.map((f) => (
               <Field
                 key={f.key}
@@ -267,26 +265,27 @@ export default function SiteIdentity() {
                 testid={`s-${f.key}`}
               />
             ))}
-            <label style={styles.label}>
-              <span style={styles.labelText}>默认主题</span>
+            <div className="a-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="s-default_theme">默认主题</label>
               <select
+                id="s-default_theme"
+                className="a-select"
                 value={sDraft.default_theme || 'dark'}
                 onChange={(e) => setSiteField('default_theme', e.target.value)}
-                style={styles.input}
                 data-testid="s-default_theme"
               >
                 {THEME_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
-            </label>
+            </div>
           </div>
         </Panel>
 
-        <div style={styles.actionRow}>
+        <div style={actionRowStyle}>
           <button
             type="submit"
-            style={styles.btnPrimary}
+            className="a-btn primary"
             disabled={saving || !dirty}
             data-testid="save-btn"
           >
@@ -294,13 +293,13 @@ export default function SiteIdentity() {
           </button>
           <button
             type="button"
-            style={styles.btn}
+            className="a-btn"
             onClick={reset}
             disabled={saving || !dirty}
           >
             重置
           </button>
-          <span style={styles.dirtyHint}>
+          <span className="a-muted">
             {dirty ? '有未保存的更改' : '已与后端一致'}
           </span>
         </div>
@@ -317,47 +316,48 @@ export default function SiteIdentity() {
         />
       )}
 
-      {toast && <div style={styles.toast}>{toast}</div>}
+      {toast && <div className="a-panel" style={toastStyle}>{toast}</div>}
     </div>
   );
 }
 
 function Panel({ title, hint, children }) {
   return (
-    <section style={styles.panel}>
-      <div style={styles.panelHead}>
-        <span style={styles.panelTitle}>{title}</span>
-        {hint && <span style={styles.panelHint}>{hint}</span>}
+    <section className="a-panel" style={{ marginBottom: 14 }}>
+      <div className="a-panel-head">
+        <b>{title}</b>
+        {hint && <span className="a-muted">{hint}</span>}
       </div>
-      <div style={styles.panelBody}>{children}</div>
+      <div className="a-panel-body">{children}</div>
     </section>
   );
 }
 
 function Field({ f, value, onChange, testid }) {
   return (
-    <label style={styles.label}>
-      <span style={styles.labelText}>{f.label}</span>
+    <div className="a-field" style={{ marginBottom: 0 }}>
+      <label htmlFor={testid}>{f.label}</label>
       <input
+        id={testid}
+        className="a-input"
         type="text"
         value={value ?? ''}
         placeholder={f.placeholder}
         onChange={(e) => onChange(e.target.value)}
-        style={styles.input}
         data-testid={testid}
       />
-    </label>
+    </div>
   );
 }
 
 function AvatarPreview({ path }) {
   if (!path) {
-    return <div style={styles.avatarBox}><span style={styles.dim}>未设置头像</span></div>;
+    return <div style={avatarBoxStyle}><span className="a-muted">未设置头像</span></div>;
   }
   const url = /^https?:\/\//i.test(path) ? path : mediaUrl(path);
   return (
-    <div style={styles.avatarBox}>
-      <img src={url} alt="avatar preview" style={styles.avatarImg} />
+    <div style={avatarBoxStyle}>
+      <img src={url} alt="头像预览" style={avatarImgStyle} />
     </div>
   );
 }
@@ -381,21 +381,31 @@ function StackChipsEditor({ value, onChange }) {
   }
 
   return (
-    <div style={styles.labelFull}>
-      <span style={styles.labelText}>stack chips</span>
-      <div style={styles.chipsWrap} data-testid="stack-chips">
+    <div className="a-field" style={{ marginBottom: 0 }}>
+      <label>技术标签</label>
+      <div style={chipsWrapStyle} data-testid="stack-chips">
         {value.map((chip, i) => (
-          <span key={`${chip}-${i}`} style={styles.chip}>
+          <span key={`${chip}-${i}`} className="a-pill ok">
             {chip}
-            <button type="button" onClick={() => remove(i)} style={styles.chipX}>×</button>
+            <button
+              type="button"
+              onClick={() => remove(i)}
+              className="a-btn ghost sm"
+              style={chipXStyle}
+              aria-label={`移除 ${chip}`}
+            >
+              ×
+            </button>
           </span>
         ))}
-        {value.length === 0 && <span style={styles.dim}>暂无 chip</span>}
+        {value.length === 0 && <span className="a-muted">暂无标签</span>}
       </div>
-      <div style={styles.chipAddRow}>
+      <div style={{ display: 'flex', gap: 8 }}>
         <input
           type="text"
+          className="a-input"
           value={draft}
+          style={{ flex: 1 }}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -404,9 +414,8 @@ function StackChipsEditor({ value, onChange }) {
             }
           }}
           placeholder="例如 typescript"
-          style={{ ...styles.input, flex: 1 }}
         />
-        <button type="button" onClick={add} style={styles.btn}>添加</button>
+        <button type="button" onClick={add} className="a-btn">添加</button>
       </div>
     </div>
   );
@@ -432,20 +441,20 @@ function AvatarPicker({ current, onClose, onPick }) {
   }, []);
 
   return (
-    <div style={styles.modalShell} onClick={onClose}>
-      <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div style={styles.modalHead}>
-          <span style={styles.modalTitle}>选择头像</span>
-          <button type="button" onClick={onClose} style={styles.iconBtn}>关闭 ✕</button>
+    <div style={modalShellStyle} onClick={onClose}>
+      <div className="a-panel" style={modalStyle} onClick={(e) => e.stopPropagation()}>
+        <div className="a-panel-head">
+          <b>选择头像</b>
+          <button type="button" onClick={onClose} className="a-btn sm">关闭 ✕</button>
         </div>
-        <div style={styles.modalBody}>
-          {items === null && !error && <div style={styles.muted}>加载图片中…</div>}
-          {error && <div style={styles.error}>错误：{error}</div>}
+        <div className="a-panel-body" style={{ overflow: 'auto' }}>
+          {items === null && !error && <div className="a-empty">加载图片中…</div>}
+          {error && <div className="a-error">错误:{error}</div>}
           {items && items.length === 0 && (
-            <div style={styles.muted}>媒体库还没有图片 — 请先在「媒体」上传。</div>
+            <div className="a-empty">媒体库还没有图片,请先在「媒体」上传。</div>
           )}
           {items && items.length > 0 && (
-            <div style={styles.pickerGrid}>
+            <div style={pickerGridStyle}>
               {items.map((m) => {
                 const active = m.id === current;
                 return (
@@ -453,271 +462,115 @@ function AvatarPicker({ current, onClose, onPick }) {
                     key={m.id}
                     type="button"
                     onClick={() => onPick(m)}
-                    style={{ ...styles.pickerTile, ...(active ? styles.pickerTileActive : null) }}
+                    style={{ ...pickerTileStyle, ...(active ? pickerTileActiveStyle : null) }}
                     title={m.filename}
                   >
-                    <img src={mediaUrl(m)} alt={m.alt || m.filename} style={styles.pickerImg} />
+                    <img src={mediaUrl(m)} alt={m.alt || m.filename} style={pickerImgStyle} />
                   </button>
                 );
               })}
             </div>
           )}
         </div>
-        <div style={styles.modalFoot}>
+        <div style={modalFootStyle}>
           <span style={{ flex: 1 }} />
-          <button type="button" style={styles.btn} onClick={onClose}>取消</button>
+          <button type="button" className="a-btn" onClick={onClose}>取消</button>
         </div>
       </div>
     </div>
   );
 }
 
-const styles = {
-  header: { marginBottom: 18 },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  headN: { color: 'var(--accent)', fontSize: 14, letterSpacing: '0.06em' },
-  headSlash: { color: 'var(--fg-4)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  panel: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    marginBottom: 14,
-  },
-  panelHead: {
-    padding: '10px 14px',
-    borderBottom: '1px solid var(--line)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  panelTitle: {
-    fontSize: 11,
-    color: 'var(--fg-2)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  panelHint: { fontSize: 10, color: 'var(--fg-4)' },
-  panelBody: { padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-    gap: 12,
-  },
-  label: { display: 'flex', flexDirection: 'column', gap: 6 },
-  labelFull: { display: 'flex', flexDirection: 'column', gap: 6 },
-  labelText: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  input: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '9px 11px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-  },
-  textarea: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '10px 12px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    resize: 'vertical',
-  },
-  avatarRow: { display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' },
-  avatarBox: {
-    width: 96,
-    height: 96,
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    background: 'var(--bg)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    flexShrink: 0,
-  },
-  avatarImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  avatarActions: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 },
-  avatarPath: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  chipsWrap: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 6,
-    minHeight: 32,
-    padding: '6px 8px',
-    border: '1px dashed var(--line-2)',
-    borderRadius: 4,
-    alignItems: 'center',
-  },
-  chip: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-    padding: '3px 8px',
-    background: 'color-mix(in oklab, var(--accent) 14%, transparent)',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    borderRadius: 999,
-    fontSize: 11,
-    color: 'var(--fg)',
-  },
-  chipX: {
-    background: 'transparent',
-    border: 0,
-    color: 'var(--fg-3)',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    padding: 0,
-    lineHeight: 1,
-  },
-  chipAddRow: { display: 'flex', gap: 8 },
-  dim: { color: 'var(--fg-4)', fontSize: 11 },
-  actionRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    padding: '14px 0',
-  },
-  dirtyHint: { color: 'var(--fg-4)', fontSize: 11 },
-  btn: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  btnGhostDanger: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--danger)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    border: 0,
-    padding: '8px 14px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  iconBtn: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  modalShell: {
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.6)',
-    backdropFilter: 'blur(4px)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    zIndex: 50,
-  },
-  modal: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 8,
-    width: '100%',
-    maxWidth: 720,
-    maxHeight: '85vh',
-    display: 'flex',
-    flexDirection: 'column',
-    fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
-  },
-  modalHead: {
-    padding: '12px 16px',
-    borderBottom: '1px solid var(--line)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  modalTitle: { fontSize: 13, color: 'var(--fg)' },
-  modalBody: {
-    padding: 16,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    overflow: 'auto',
-  },
-  modalFoot: {
-    padding: '12px 16px',
-    borderTop: '1px solid var(--line)',
-    display: 'flex',
-    gap: 8,
-    alignItems: 'center',
-  },
-  pickerGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
-    gap: 10,
-  },
-  pickerTile: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: 0,
-    overflow: 'hidden',
-    cursor: 'pointer',
-    aspectRatio: '1 / 1',
-  },
-  pickerTileActive: {
-    borderColor: 'var(--accent)',
-    boxShadow: '0 0 0 1px var(--accent) inset',
-  },
-  pickerImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  toast: {
-    position: 'fixed',
-    bottom: 20,
-    right: 20,
-    background: 'var(--bg-2)',
-    border: '1px solid var(--accent)',
-    color: 'var(--fg)',
-    padding: '10px 14px',
-    borderRadius: 4,
-    fontSize: 12,
-    boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-    zIndex: 60,
-  },
-  muted: { color: 'var(--fg-3)', fontSize: 12, padding: '24px 0' },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-  },
+const gridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+  gap: 12,
+};
+const actionRowStyle = { display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0 14px' };
+const avatarRowStyle = {
+  display: 'flex',
+  gap: 14,
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  marginBottom: 16,
+};
+const avatarActionsStyle = { display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1 };
+const avatarBoxStyle = {
+  width: 96,
+  height: 96,
+  border: '1px solid var(--line)',
+  borderRadius: 10,
+  background: 'var(--bg0)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  overflow: 'hidden',
+  flexShrink: 0,
+};
+const avatarImgStyle = { width: '100%', height: '100%', objectFit: 'cover' };
+const ellipsisStyle = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+const chipsWrapStyle = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 6,
+  minHeight: 34,
+  padding: '6px 8px',
+  border: '1px dashed var(--line2)',
+  borderRadius: 7,
+  alignItems: 'center',
+  marginBottom: 8,
+};
+const chipXStyle = { padding: 0, marginLeft: 2, minHeight: 0, lineHeight: 1 };
+const modalShellStyle = {
+  position: 'fixed',
+  inset: 0,
+  background: 'color-mix(in oklab, #000 62%, transparent)',
+  backdropFilter: 'blur(4px)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 24,
+  zIndex: 50,
+};
+const modalStyle = {
+  width: '100%',
+  maxWidth: 720,
+  maxHeight: '85vh',
+  display: 'flex',
+  flexDirection: 'column',
+};
+const modalFootStyle = {
+  padding: '12px 18px',
+  borderTop: '1px solid var(--line)',
+  display: 'flex',
+  gap: 8,
+  alignItems: 'center',
+};
+const pickerGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
+  gap: 10,
+};
+const pickerTileStyle = {
+  background: 'var(--bg0)',
+  border: '1px solid var(--line)',
+  borderRadius: 8,
+  padding: 0,
+  overflow: 'hidden',
+  cursor: 'pointer',
+  aspectRatio: '1 / 1',
+};
+const pickerTileActiveStyle = {
+  borderColor: 'var(--acc)',
+  boxShadow: '0 0 0 1px var(--acc) inset',
+};
+const pickerImgStyle = { width: '100%', height: '100%', objectFit: 'cover' };
+const toastStyle = {
+  position: 'fixed',
+  bottom: 44,
+  right: 20,
+  padding: '10px 14px',
+  fontSize: 13,
+  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5)',
+  zIndex: 60,
 };

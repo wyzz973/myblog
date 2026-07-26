@@ -65,9 +65,9 @@ describe('Inbox page', () => {
     activityApi.list.mockResolvedValueOnce([]);
     renderInbox();
     await waitFor(() => screen.getByTestId('inbox-comments'));
-    expect(screen.getByText('[ 暂无 pending 评论 ]')).toBeInTheDocument();
-    expect(screen.getByText('[ 暂无对话 ]')).toBeInTheDocument();
-    expect(screen.getByText('[ 暂无登录事件 ]')).toBeInTheDocument();
+    expect(screen.getByText('暂无待审评论')).toBeInTheDocument();
+    expect(screen.getByText('暂无对话')).toBeInTheDocument();
+    expect(screen.getByText('暂无登录事件')).toBeInTheDocument();
   });
 
   it('marks all read clears the new-count badge', async () => {
@@ -109,6 +109,6 @@ describe('Inbox page', () => {
     renderInbox();
     await waitFor(() => screen.getByText('alice'));
     // Pet section still mounts but with empty placeholder.
-    expect(screen.getByText('[ 暂无对话 ]')).toBeInTheDocument();
+    expect(screen.getByText('暂无对话')).toBeInTheDocument();
   });
 });

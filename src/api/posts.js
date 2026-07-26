@@ -72,6 +72,14 @@ export const postsApi = {
   remove(id) {
     return adminRequest(`/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
+  // 批量操作:action ∈ publish|draft|delete。后端按 ids 批量改状态或删除,
+  // 返回 {affected, action} —— affected 可能小于 ids.length(id 已不存在)。
+  bulk(ids, action) {
+    return adminRequest('/posts/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ ids, action }),
+    });
+  },
   renderPreview(markdown) {
     return adminRequest(`/posts/render-preview`, {
       method: 'POST',

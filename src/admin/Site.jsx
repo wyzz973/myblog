@@ -6,12 +6,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiSite } from '../api/site.js';
 import { formatOklch, parseOklch, THEME_DEFAULTS } from './oklch.js';
+import SectionHead from './ui/SectionHead.jsx';
 
 const THEME_FIELDS = [
-  { key: 'accent_color', label: 'accent', hint: 'main brand color — buttons, dot, focus rings' },
-  { key: 'accent2_color', label: 'accent 2', hint: 'secondary highlight (e.g. amber chips)' },
-  { key: 'violet_color', label: 'violet', hint: '#ai / #ml tag tint' },
-  { key: 'danger_color', label: 'danger', hint: 'destructive actions, error borders' },
+  { key: 'accent_color', label: '主色', hint: '品牌主色 —— 按钮、圆点、焦点环' },
+  { key: 'accent2_color', label: '辅色', hint: '次级强调色(如琥珀色标签)' },
+  { key: 'violet_color', label: '紫色', hint: '#ai / #ml 标签的色调' },
+  { key: 'danger_color', label: '危险色', hint: '破坏性操作、错误边框' },
 ];
 
 function norm(v) {
@@ -85,37 +86,30 @@ export default function Site() {
       setDraft({ ...updated });
       setToast('已保存');
     } catch (err) {
-      setToast(`错误：${err?.detail || err.message}`);
+      setToast(`错误:${err?.detail || err.message}`);
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading) return <div style={styles.muted}>正在加载主题...</div>;
-  if (error) return <div style={styles.error}>错误：{error}</div>;
-  if (!draft) return <div style={styles.muted}>暂无数据</div>;
+  if (loading) return <div className="a-empty">正在加载主题…</div>;
+  if (error) return <div className="a-error">错误:{error}</div>;
+  if (!draft) return <div className="a-empty">暂无数据</div>;
 
   return (
     <div data-testid="theme-page">
-      <header style={styles.header}>
-        <h1 style={styles.h1}>
-          <span style={styles.headN}>04</span>{' '}
-          <span style={styles.headSlash}>/</span> 主题
-        </h1>
-        <p style={styles.lead}>
-          调整公开站点的 OKLCH 颜色变量。每个色相用 <code>L / C / H</code>{' '}
-          滑块控制，也可直接粘贴 <code>oklch()</code> 字符串。预览块实时反映改动；
-          保存后 <code>PUT /api/admin/theme</code> 将值写入 site_meta。
-        </p>
-      </header>
+      <SectionHead
+        title="主题"
+        lead="调整公开站点的 OKLCH 颜色变量。每个色相用 L / C / H 滑块控制,也可直接粘贴 oklch() 字符串;预览块实时反映改动。"
+      />
 
       <form onSubmit={save}>
-        <section style={styles.panel}>
-          <div style={styles.panelHead}>
-            <span style={styles.panelTitle}>颜色</span>
-            <span style={styles.panelHint}>PUT /theme</span>
+        <section className="a-panel" style={{ marginBottom: 14 }}>
+          <div className="a-panel-head">
+            <b>颜色</b>
+            <span className="a-muted a-num">PUT /theme</span>
           </div>
-          <div style={styles.panelBody}>
+          <div className="a-panel-body" style={{ display: 'grid', gap: 14 }}>
             {THEME_FIELDS.map((f) => (
               <ColorRow
                 key={f.key}
@@ -131,30 +125,32 @@ export default function Site() {
 
         <ThemePreview theme={draft} />
 
-        <div style={styles.actionRow}>
+        <div style={actionRowStyle}>
           <button
             type="submit"
-            style={styles.btnPrimary}
+            className="a-btn primary"
             disabled={saving || !dirty}
             data-testid="save-theme-btn"
           >
-            {saving ? '保存中...' : '保存'}
+            {saving ? '保存中…' : '保存'}
           </button>
           <button
             type="button"
-            style={styles.btn}
+            className="a-btn"
             disabled={saving || !dirty}
             onClick={() => setDraft({ ...theme })}
           >
             重置改动
           </button>
-          <span style={styles.dirtyHint}>
+          <span className="a-muted">
             {dirty ? '有未保存的更改' : '已与后端一致'}
           </span>
         </div>
       </form>
 
-      {toast && <div style={styles.toast}>{toast}</div>}
+      {toast && (
+        <div className="a-panel" style={toastStyle}>{toast}</div>
+      )}
     </div>
   );
 }
@@ -167,21 +163,18 @@ function ColorRow({ field, value, onChange, onReset, isDefault }) {
   }
 
   return (
-    <div style={styles.colorRow} data-testid={`color-${field.key}`}>
-      <div style={styles.rowHead}>
-        <span style={styles.rowLabel}>{field.label}</span>
-        <span style={styles.rowHint}>{field.hint}</span>
+    <div style={colorRowStyle} data-testid={`color-${field.key}`}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+        <b style={{ fontSize: 13, fontWeight: 500 }}>{field.label}</b>
+        <span className="a-muted">{field.hint}</span>
       </div>
-      <div style={styles.rowBody}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
         <div
-          style={{
-            ...styles.swatch,
-            background: value || 'transparent',
-          }}
+          style={{ ...swatchStyle, background: value || 'transparent' }}
           aria-hidden
           data-testid={`swatch-${field.key}`}
         />
-        <div style={styles.controls}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <Slider
             label="L"
             min={0}
@@ -212,12 +205,13 @@ function ColorRow({ field, value, onChange, onReset, isDefault }) {
             suffix="°"
             testid={`slider-h-${field.key}`}
           />
-          <div style={styles.rawRow}>
+          <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
             <input
               type="text"
+              className="a-input mono"
               value={value ?? ''}
+              style={{ flex: 1 }}
               onChange={(e) => onChange(e.target.value)}
-              style={styles.rawInput}
               placeholder="oklch(72% 0.18 295)"
               data-testid={`raw-${field.key}`}
               spellCheck={false}
@@ -225,7 +219,7 @@ function ColorRow({ field, value, onChange, onReset, isDefault }) {
             <button
               type="button"
               onClick={onReset}
-              style={styles.rowResetBtn}
+              className="a-btn sm"
               disabled={isDefault}
               title={isDefault ? '已是默认' : '重置为默认值'}
               data-testid={`reset-${field.key}`}
@@ -242,8 +236,8 @@ function ColorRow({ field, value, onChange, onReset, isDefault }) {
 function Slider({ label, min, max, step, value, onChange, suffix = '', decimals = 0, testid }) {
   const display = decimals > 0 ? Number(value).toFixed(decimals) : Math.round(value);
   return (
-    <label style={styles.sliderRow}>
-      <span style={styles.sliderLabel}>{label}</span>
+    <label style={sliderRowStyle}>
+      <span className="a-num" style={{ color: 'var(--ink2)' }}>{label}</span>
       <input
         type="range"
         min={min}
@@ -251,10 +245,10 @@ function Slider({ label, min, max, step, value, onChange, suffix = '', decimals 
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        style={styles.sliderInput}
+        style={{ width: '100%', accentColor: 'var(--acc)' }}
         data-testid={testid}
       />
-      <span style={styles.sliderValue}>{display}{suffix}</span>
+      <span className="a-num a-muted" style={{ textAlign: 'right' }}>{display}{suffix}</span>
     </label>
   );
 }
@@ -269,212 +263,112 @@ function ThemePreview({ theme }) {
     '--danger': theme.danger_color || THEME_DEFAULTS.danger_color,
   };
   return (
-    <section style={styles.panel} data-testid="theme-preview">
-      <div style={styles.panelHead}>
-        <span style={styles.panelTitle}>预览</span>
-        <span style={styles.panelHint}>对照公开站 hero / button 样式</span>
+    <section className="a-panel" style={{ marginBottom: 14 }} data-testid="theme-preview">
+      <div className="a-panel-head">
+        <b>预览</b>
+        <span className="a-muted">对照公开站 hero / button 样式</span>
       </div>
-      <div style={{ ...styles.previewBox, ...previewVars }}>
-        <div style={styles.previewHero}>
-          <span style={styles.previewDot} />
-          <span style={styles.previewBrand}>myblog</span>
-          <span style={styles.previewMuted}>预览主题</span>
-        </div>
-        <div style={styles.previewButtons}>
-          <button type="button" style={styles.previewBtnAccent}>主按钮</button>
-          <button type="button" style={styles.previewBtnAccent2}>次要</button>
-          <span style={styles.previewTagViolet}>#ai</span>
-          <button type="button" style={styles.previewBtnDanger}>danger</button>
+      <div className="a-panel-body">
+        <div style={{ ...previewBoxStyle, ...previewVars }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={previewDotStyle} />
+            <b style={{ fontSize: 13, fontWeight: 600 }}>myblog</b>
+            <span className="a-muted">预览主题</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" style={previewBtnAccentStyle}>主按钮</button>
+            <button type="button" style={previewBtnAccent2Style}>次要</button>
+            <span className="a-num" style={previewTagVioletStyle}>#ai</span>
+            <button type="button" style={previewBtnDangerStyle}>危险</button>
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-const styles = {
-  header: { marginBottom: 18 },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  headN: { color: 'var(--accent)', fontSize: 14, letterSpacing: '0.06em' },
-  headSlash: { color: 'var(--fg-4)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0', maxWidth: 720, lineHeight: 1.6 },
-  panel: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    marginBottom: 14,
-  },
-  panelHead: {
-    padding: '10px 14px',
-    borderBottom: '1px solid var(--line)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  panelTitle: {
-    fontSize: 11,
-    color: 'var(--fg-2)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  panelHint: { fontSize: 10, color: 'var(--fg-4)' },
-  panelBody: { padding: 14, display: 'flex', flexDirection: 'column', gap: 14 },
-  colorRow: {
-    border: '1px dashed var(--line-2)',
-    borderRadius: 4,
-    padding: 12,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-  },
-  rowHead: { display: 'flex', alignItems: 'baseline', gap: 8 },
-  rowLabel: { fontSize: 12, color: 'var(--fg)', letterSpacing: '0.04em' },
-  rowHint: { fontSize: 10, color: 'var(--fg-4)' },
-  rowBody: { display: 'flex', alignItems: 'flex-start', gap: 14 },
-  swatch: {
-    width: 64,
-    height: 64,
-    borderRadius: 6,
-    border: '1px solid var(--line-2)',
-    flexShrink: 0,
-  },
-  controls: { flex: 1, display: 'flex', flexDirection: 'column', gap: 6 },
-  sliderRow: {
-    display: 'grid',
-    gridTemplateColumns: '20px 1fr 60px',
-    alignItems: 'center',
-    gap: 10,
-    fontSize: 11,
-    color: 'var(--fg-3)',
-  },
-  sliderLabel: { color: 'var(--fg-2)', fontWeight: 600 },
-  sliderInput: {
-    width: '100%',
-    accentColor: 'var(--accent)',
-  },
-  sliderValue: { color: 'var(--fg-3)', textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
-  rawRow: { display: 'flex', gap: 6, marginTop: 4 },
-  rawInput: {
-    flex: 1,
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '5px 9px',
-    fontFamily: 'inherit',
-    fontSize: 11,
-    borderRadius: 3,
-    outline: 'none',
-  },
-  rowResetBtn: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    fontFamily: 'inherit',
-    fontSize: 10,
-    padding: '4px 10px',
-    borderRadius: 3,
-    cursor: 'pointer',
-  },
-  previewBox: {
-    padding: 18,
-    background: 'var(--bg)',
-    borderRadius: 4,
-    margin: 14,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 14,
-  },
-  previewHero: { display: 'flex', alignItems: 'center', gap: 10 },
-  previewDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 999,
-    background: 'var(--accent)',
-    boxShadow: '0 0 10px color-mix(in oklab, var(--accent) 40%, transparent)',
-  },
-  previewBrand: { fontSize: 13, color: 'var(--fg)', fontWeight: 600 },
-  previewMuted: { fontSize: 10, color: 'var(--fg-4)', letterSpacing: '0.08em' },
-  previewButtons: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  previewBtnAccent: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    border: 0,
-    padding: '6px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  previewBtnAccent2: {
-    background: 'transparent',
-    color: 'var(--accent-2)',
-    border: '1px solid color-mix(in oklab, var(--accent-2) 40%, transparent)',
-    padding: '5px 11px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  previewTagViolet: {
-    color: 'var(--violet)',
-    background: 'color-mix(in oklab, var(--violet) 14%, transparent)',
-    border: '1px solid color-mix(in oklab, var(--violet) 40%, transparent)',
-    fontSize: 10,
-    padding: '3px 8px',
-    borderRadius: 999,
-  },
-  previewBtnDanger: {
-    background: 'transparent',
-    color: 'var(--danger)',
-    border: '1px solid color-mix(in oklab, var(--danger) 60%, transparent)',
-    padding: '5px 11px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  actionRow: { display: 'flex', alignItems: 'center', gap: 10, padding: '14px 0' },
-  dirtyHint: { color: 'var(--fg-4)', fontSize: 11 },
-  btn: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    border: 0,
-    padding: '8px 14px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  toast: {
-    position: 'fixed',
-    bottom: 20,
-    right: 20,
-    background: 'var(--bg-2)',
-    border: '1px solid var(--accent)',
-    color: 'var(--fg)',
-    padding: '10px 14px',
-    borderRadius: 4,
-    fontSize: 12,
-    boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-    zIndex: 60,
-  },
-  muted: { color: 'var(--fg-3)', fontSize: 12, padding: '24px 0' },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-  },
+const actionRowStyle = { display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0 14px' };
+const colorRowStyle = {
+  border: '1px dashed var(--line2)',
+  borderRadius: 8,
+  padding: 12,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+};
+const swatchStyle = {
+  width: 64,
+  height: 64,
+  borderRadius: 8,
+  border: '1px solid var(--line2)',
+  flexShrink: 0,
+};
+const sliderRowStyle = {
+  display: 'grid',
+  gridTemplateColumns: '20px 1fr 60px',
+  alignItems: 'center',
+  gap: 10,
+};
+const previewBoxStyle = {
+  padding: 18,
+  background: 'var(--bg0)',
+  borderRadius: 8,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 14,
+};
+const previewDotStyle = {
+  width: 10,
+  height: 10,
+  borderRadius: 999,
+  background: 'var(--accent)',
+  boxShadow: '0 0 10px color-mix(in oklab, var(--accent) 40%, transparent)',
+};
+const previewBtnAccentStyle = {
+  background: 'var(--accent)',
+  color: 'var(--bg0)',
+  border: 0,
+  padding: '6px 12px',
+  borderRadius: 7,
+  fontFamily: 'inherit',
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: 'pointer',
+};
+const previewBtnAccent2Style = {
+  background: 'transparent',
+  color: 'var(--accent-2)',
+  border: '1px solid color-mix(in oklab, var(--accent-2) 40%, transparent)',
+  padding: '5px 11px',
+  borderRadius: 7,
+  fontFamily: 'inherit',
+  fontSize: 12,
+  cursor: 'pointer',
+};
+const previewTagVioletStyle = {
+  color: 'var(--violet)',
+  background: 'color-mix(in oklab, var(--violet) 14%, transparent)',
+  border: '1px solid color-mix(in oklab, var(--violet) 40%, transparent)',
+  fontSize: 11,
+  padding: '3px 8px',
+  borderRadius: 999,
+};
+const previewBtnDangerStyle = {
+  background: 'transparent',
+  color: 'var(--danger)',
+  border: '1px solid color-mix(in oklab, var(--danger) 60%, transparent)',
+  padding: '5px 11px',
+  borderRadius: 7,
+  fontFamily: 'inherit',
+  fontSize: 12,
+  cursor: 'pointer',
+};
+const toastStyle = {
+  position: 'fixed',
+  bottom: 44,
+  right: 20,
+  padding: '10px 14px',
+  fontSize: 13,
+  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5)',
+  zIndex: 60,
 };

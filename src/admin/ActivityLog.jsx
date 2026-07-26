@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { activityApi } from '../api/activity.js';
+import SectionHead from './ui/SectionHead.jsx';
 
 const PAGE_SIZE = 50;
 // Anchor types — a curated list of the most useful event categories.
@@ -106,39 +107,34 @@ export default function ActivityLog() {
 
   return (
     <div>
-      <header style={styles.header} data-testid="activity-log-head">
-        <div>
-          <h1 style={styles.h1}>
-            <span style={styles.headN}>06</span>{' '}
-            <span style={styles.headSlash}>/</span> 活动日志
-          </h1>
-          <p style={styles.lead}>
-            后台所有写操作都会写入 event_log。这里按时间倒序展示，可按类型筛选并展开 meta。
-          </p>
-        </div>
-      </header>
+      <SectionHead
+        n="06"
+        title="活动日志"
+        lead="后台所有写操作都会写入 event_log。这里按时间倒序展示，可按类型筛选并展开 meta。"
+      />
 
-      <div style={{ marginBottom: 8 }}>
-        <input
-          type="search"
-          value={textQuery}
-          onChange={(e) => pickQuery(e.target.value)}
-          placeholder="搜 actor / target（如邮箱、文章 id、token 名）"
-          style={styles.searchInput}
-          data-testid="activity-search"
-          aria-label="搜索 actor 或 target"
-        />
+      <div className="a-toolbar">
+        <div className="a-search" style={{ width: 320, maxWidth: '100%' }}>
+          <input
+            type="search"
+            value={textQuery}
+            onChange={(e) => pickQuery(e.target.value)}
+            placeholder="搜 actor / target(如邮箱、文章 id、token 名)"
+            data-testid="activity-search"
+            aria-label="搜索 actor 或 target"
+          />
+        </div>
         {textQuery && (
           <button
             type="button"
+            className="a-btn sm ghost"
             onClick={() => pickQuery('')}
-            style={styles.searchClear}
             data-testid="activity-search-clear"
           >清除</button>
         )}
       </div>
 
-      <div style={styles.chipRow} data-testid="activity-chips">
+      <div className="a-toolbar" data-testid="activity-chips">
         <FilterChip
           label="全部"
           active={filterType == null}
@@ -165,23 +161,23 @@ export default function ActivityLog() {
           ))}
       </div>
 
-      {error && <div style={styles.error}>! {error}</div>}
+      {error && <div className="a-error" style={{ marginBottom: 12 }}>{error}</div>}
 
-      <div style={styles.tableWrap}>
-        <table style={styles.table} data-testid="activity-table">
+      <div className="a-panel">
+        <table className="a-table" data-testid="activity-table">
           <thead>
             <tr>
-              <th style={styles.th}>type</th>
-              <th style={styles.th}>actor</th>
-              <th style={styles.th}>target</th>
-              <th style={styles.th}>at</th>
+              <th>类型</th>
+              <th>操作者</th>
+              <th>目标</th>
+              <th>时间</th>
             </tr>
           </thead>
           <tbody>
             {items.length === 0 && !loading ? (
               <tr>
-                <td colSpan={4} style={styles.emptyTd}>
-                  [ 暂无事件 ]
+                <td colSpan={4}>
+                  <div className="a-empty">暂无事件</div>
                 </td>
               </tr>
             ) : (
@@ -200,18 +196,18 @@ export default function ActivityLog() {
       </div>
 
       <div style={styles.footer}>
-        {loading && <span style={styles.muted}>加载中…</span>}
+        {loading && <span className="a-muted">加载中…</span>}
         {!loading && !reachedEnd && (
           <button
             type="button"
+            className="a-btn"
             onClick={() => setOffset(items.length)}
-            style={styles.moreBtn}
           >
             加载更多
           </button>
         )}
         {!loading && reachedEnd && items.length > 0 && (
-          <span style={styles.muted}>— 末尾 —</span>
+          <span className="a-muted">— 末尾 —</span>
         )}
       </div>
     </div>
@@ -223,10 +219,8 @@ function FilterChip({ label, active, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      style={{
-        ...styles.chip,
-        ...(active ? styles.chipActive : null),
-      }}
+      className={`a-chip${active ? ' on' : ''}`}
+      aria-pressed={active}
       data-testid={`chip-${label}`}
     >
       {label}
@@ -242,9 +236,9 @@ function Row({ item, expanded, onToggle, onPickQuery }) {
   }
   return (
     <>
-      <tr style={styles.tr} onClick={onToggle} data-testid={`row-${item.id}`}>
-        <td style={styles.tdType}>{item.type}</td>
-        <td style={styles.td}>
+      <tr style={{ cursor: 'pointer' }} onClick={onToggle} data-testid={`row-${item.id}`}>
+        <td><span className="a-act-type">{item.type}</span></td>
+        <td>
           {item.actor ? (
             <button
               type="button"
@@ -257,7 +251,7 @@ function Row({ item, expanded, onToggle, onPickQuery }) {
             </button>
           ) : '—'}
         </td>
-        <td style={styles.tdTarget}>
+        <td className="a-act-what" style={{ maxWidth: 380 }}>
           {item.target ? (
             <button
               type="button"
@@ -270,15 +264,17 @@ function Row({ item, expanded, onToggle, onPickQuery }) {
             </button>
           ) : '—'}
         </td>
-        <td style={styles.td}>{ago(item.created_at)}</td>
+        <td><span className="a-act-ago">{ago(item.created_at)}</span></td>
       </tr>
       {expanded && (
         <tr data-testid={`meta-${item.id}`}>
-          <td colSpan={4} style={styles.metaTd}>
+          <td colSpan={4} style={{ padding: 0 }}>
             {hasMeta ? (
-              <pre style={styles.metaPre}>{JSON.stringify(item.meta, null, 2)}</pre>
+              <pre className="a-num" style={styles.metaPre}>{JSON.stringify(item.meta, null, 2)}</pre>
             ) : (
-              <div style={styles.metaEmpty}>[ 无 meta — 后端未附加额外字段 ]</div>
+              <div className="a-empty" style={{ padding: '12px 16px' }}>
+                无 meta —— 后端未附加额外字段
+              </div>
             )}
           </td>
         </tr>
@@ -303,153 +299,20 @@ function ago(iso) {
   return d.toLocaleDateString();
 }
 
+// 只剩布局与两处无对应类的细节(单元格里的可点击文本、meta 折叠区)。
 const styles = {
-  header: { marginBottom: 16 },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  headN: { color: 'var(--accent)', fontSize: 14, letterSpacing: '0.06em' },
-  headSlash: { color: 'var(--fg-4)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  searchInput: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '6px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    width: '320px',
-    maxWidth: '100%',
-  },
-  searchClear: {
-    marginLeft: 6,
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '5px 10px',
-    fontFamily: 'inherit',
-    fontSize: 11,
-    borderRadius: 4,
-    cursor: 'pointer',
-  },
-  chipRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 14,
-  },
-  chip: {
-    fontFamily: 'inherit',
-    fontSize: 11,
-    padding: '4px 9px',
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    borderRadius: 999,
-    cursor: 'pointer',
-  },
-  chipActive: {
-    background: 'color-mix(in oklab, var(--accent) 14%, transparent)',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    color: 'var(--fg)',
-  },
-  tableWrap: {
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    overflow: 'hidden',
-    background: 'var(--bg-2)',
-  },
-  table: {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: 12,
-    fontFamily: 'inherit',
-  },
-  th: {
-    textAlign: 'left',
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    padding: '8px 12px',
-    borderBottom: '1px solid var(--line)',
-    background: 'var(--bg)',
-    fontWeight: 600,
-  },
-  tr: {
-    cursor: 'pointer',
-    borderBottom: '1px solid var(--line)',
-  },
-  td: {
-    padding: '8px 12px',
-    color: 'var(--fg-2)',
-    fontVariantNumeric: 'tabular-nums',
-  },
-  tdType: {
-    padding: '8px 12px',
-    color: 'var(--fg)',
-    fontVariantNumeric: 'tabular-nums',
-  },
+  footer: { marginTop: 12, display: 'flex', justifyContent: 'center' },
   cellLink: {
     background: 'transparent', border: 0, padding: 0, margin: 0,
     color: 'inherit', font: 'inherit', cursor: 'pointer',
-    textDecoration: 'underline dotted var(--fg-4)',
+    textDecoration: 'underline dotted var(--ink3)',
     textUnderlineOffset: 3,
-  },
-  tdTarget: {
-    padding: '8px 12px',
-    color: 'var(--fg-3)',
-    fontFamily: 'inherit',
-    maxWidth: 380,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  metaTd: {
-    padding: 0,
-    background: 'var(--bg)',
-    borderBottom: '1px solid var(--line)',
   },
   metaPre: {
     margin: 0,
     padding: '10px 16px',
     fontSize: 11,
-    color: 'var(--fg-2)',
-    fontFamily: 'inherit',
     whiteSpace: 'pre-wrap',
     wordBreak: 'break-word',
-  },
-  metaEmpty: {
-    padding: '10px 16px',
-    fontSize: 11,
-    color: 'var(--fg-4)',
-    fontStyle: 'italic',
-  },
-  emptyTd: {
-    padding: '16px 12px',
-    fontSize: 12,
-    color: 'var(--fg-4)',
-    textAlign: 'center',
-    fontStyle: 'italic',
-  },
-  footer: { marginTop: 12, display: 'flex', justifyContent: 'center' },
-  moreBtn: {
-    fontFamily: 'inherit',
-    fontSize: 12,
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '6px 14px',
-    borderRadius: 4,
-    cursor: 'pointer',
-  },
-  muted: { color: 'var(--fg-4)', fontSize: 11 },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    marginBottom: 12,
   },
 };

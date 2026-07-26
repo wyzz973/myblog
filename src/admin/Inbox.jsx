@@ -118,21 +118,21 @@ export default function Inbox() {
 
   return (
     <div data-testid="inbox-page">
-      <header style={styles.header}>
-        <div style={{ flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 260 }}>
           <SectionHead
             n="01"
-            title="./inbox · 收件箱"
+            title="收件箱"
             lead="把待审评论、最新宠物对话、登录异常合并到一屏。点击行跳转到原位继续处理。"
           />
         </div>
-        <div style={styles.headerRight}>
-          <span style={styles.newCount} data-testid="inbox-new-count">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="a-muted" data-testid="inbox-new-count">
             {totalNew > 0 ? `${totalNew} 条新` : '已全部查看'}
           </span>
           <button
             type="button"
-            style={styles.btnGhost}
+            className="a-btn sm"
             onClick={() => setTick((t) => t + 1)}
             disabled={loading}
           >
@@ -140,7 +140,7 @@ export default function Inbox() {
           </button>
           <button
             type="button"
-            style={styles.btn}
+            className="a-btn sm primary"
             onClick={markAllRead}
             disabled={loading || totalNew === 0}
             data-testid="mark-all-read"
@@ -148,10 +148,12 @@ export default function Inbox() {
             全部已读
           </button>
         </div>
-      </header>
+      </div>
 
       {error && (
-        <div style={styles.error}>! 部分模块加载失败：{error}（其他模块仍可用）</div>
+        <div className="a-error" style={{ marginBottom: 12 }}>
+          部分模块加载失败:{error}(其他模块仍可用)
+        </div>
       )}
 
       <div style={styles.grid}>
@@ -160,21 +162,20 @@ export default function Inbox() {
           title="评论待审"
           link={{ to: '/admin/comments', label: '前往评论 →' }}
           rows={comments}
-          empty="[ 暂无 pending 评论 ]"
+          empty="暂无待审评论"
           renderRow={(c) => (
             <RowWrap
               isNew={msTs(c.created_at) > lastSeen && !isDismissed('comments', c.id)}
               testid={`inbox-row-comments-${c.id}`}
               onDismiss={() => dismissOne('comments', c.id)}
               to="/admin/comments"
-              cells={[
-                <span key="who" style={styles.rowAccent}>{c.who}</span>,
-                <span key="post" style={styles.rowMuted}>
-                  on {c.post_title || c.post_id}
-                </span>,
-                <span key="body" style={styles.rowBody}>{c.body}</span>,
-                <span key="ago" style={styles.rowAgo}>{ago(c.created_at)}</span>,
-              ]}
+              who={c.who}
+              what={
+                <>
+                  <em>{c.post_title || c.post_id}</em> · {c.body}
+                </>
+              }
+              ago={ago(c.created_at)}
             />
           )}
         />
@@ -184,23 +185,20 @@ export default function Inbox() {
           title="宠物新对话"
           link={{ to: '/admin/pet?tab=conversations', label: '前往对话 →' }}
           rows={conversations}
-          empty="[ 暂无对话 ]"
+          empty="暂无对话"
           renderRow={(c) => (
             <RowWrap
               isNew={msTs(c.last_msg_at) > lastSeen && !isDismissed('conversations', c.visitor_hash)}
               testid={`inbox-row-conversations-${c.visitor_hash}`}
               onDismiss={() => dismissOne('conversations', c.visitor_hash)}
               to={`/admin/pet/conversations/${c.visitor_hash}`}
-              cells={[
-                <span key="vh" style={styles.rowAccent}>
-                  {String(c.visitor_hash || '').slice(0, 12)}
-                </span>,
-                <span key="sp" style={styles.rowMuted}>{c.species}</span>,
-                <span key="msg" style={styles.rowBody}>
-                  {c.message_count} 条 · {c.last_reply_preview || '—'}
-                </span>,
-                <span key="ago" style={styles.rowAgo}>{ago(c.last_msg_at)}</span>,
-              ]}
+              who={String(c.visitor_hash || '').slice(0, 12)}
+              what={
+                <>
+                  <em>{c.species}</em> · {c.message_count} 条 · {c.last_reply_preview || '—'}
+                </>
+              }
+              ago={ago(c.last_msg_at)}
             />
           )}
         />
@@ -210,22 +208,22 @@ export default function Inbox() {
           title="登录与异常"
           link={{ to: '/admin/activity-log', label: '前往活动日志 →' }}
           rows={authEvents}
-          empty="[ 暂无登录事件 ]"
+          empty="暂无登录事件"
           renderRow={(e) => (
             <RowWrap
               isNew={msTs(e.created_at) > lastSeen && !isDismissed('auth', e.id)}
               testid={`inbox-row-auth-${e.id}`}
               onDismiss={() => dismissOne('auth', e.id)}
               to="/admin/activity-log"
-              cells={[
-                <span key="t" style={styles.rowAccent}>{e.type}</span>,
-                <span key="a" style={styles.rowMuted}>{e.actor || '—'}</span>,
-                <span key="m" style={styles.rowBody}>
-                  {e.meta?.ip ? `ip: ${e.meta.ip}` : ''}
+              who={e.type}
+              what={
+                <>
+                  <em>{e.actor || '—'}</em>
+                  {e.meta?.ip ? ` · ip ${e.meta.ip}` : ''}
                   {e.meta?.reason ? ` · ${e.meta.reason}` : ''}
-                </span>,
-                <span key="ago" style={styles.rowAgo}>{ago(e.created_at)}</span>,
-              ]}
+                </>
+              }
+              ago={ago(e.created_at)}
             />
           )}
         />
@@ -236,52 +234,47 @@ export default function Inbox() {
 
 function Section({ testid, title, link, rows, empty, renderRow }) {
   return (
-    <section style={styles.section} data-testid={testid}>
-      <div style={styles.sectionHead}>
-        <span style={styles.sectionTitle}>{title}</span>
-        <span style={styles.sectionCount}>{rows.length} 条</span>
-        <span style={{ flex: 1 }} />
-        <Link to={link.to} style={styles.sectionLink}>{link.label}</Link>
+    <section className="a-panel" style={{ minWidth: 0 }} data-testid={testid}>
+      <div className="a-panel-head">
+        <b>
+          {title}
+          <span className="a-muted" style={{ marginLeft: 8 }}>{rows.length} 条</span>
+        </b>
+        <Link to={link.to}>{link.label}</Link>
       </div>
       <ul style={styles.list}>
         {rows.length === 0 ? (
-          <li style={styles.empty}>{empty}</li>
+          <li className="a-empty">{empty}</li>
         ) : (
-          rows.map((r, i) => <li key={r.id ?? r.visitor_hash ?? i} style={styles.li}>{renderRow(r)}</li>)
+          rows.map((r, i) => <li key={r.id ?? r.visitor_hash ?? i}>{renderRow(r)}</li>)
         )}
       </ul>
     </section>
   );
 }
 
-function RowGrid({ isNew, cells }) {
-  return (
-    <div
-      style={{
-        ...styles.row,
-        borderLeft: isNew
-          ? '2px solid var(--accent)'
-          : '2px solid transparent',
-      }}
-      data-isnew={isNew ? 'true' : 'false'}
-    >
-      {cells}
-    </div>
-  );
-}
-
-// Task 63: 行容器 — Link 包裹的 RowGrid + 右侧 ✓ dismiss 按钮。
+// Task 63: 行容器 — Link 包裹的 a-act-row + 右侧 ✓ dismiss 按钮。
 // 按钮的 onClick 必须 stopPropagation/preventDefault，否则会被 Link 吞掉。
-function RowWrap({ isNew, cells, to, onDismiss, testid }) {
+// 未读行靠左侧 accent 竖条标记，已读行留同宽透明边避免文字位移。
+function RowWrap({ isNew, who, what, ago: agoText, to, onDismiss, testid }) {
   return (
     <div style={styles.rowWrap} data-testid={testid}>
       <Link to={to} style={styles.rowLink}>
-        <RowGrid isNew={isNew} cells={cells} />
+        <div
+          className="a-act-row"
+          style={{ borderLeft: `2px solid ${isNew ? 'var(--acc)' : 'transparent'}` }}
+          data-isnew={isNew ? 'true' : 'false'}
+        >
+          <span className="a-act-type">{who}</span>
+          <span className="a-act-what">{what}</span>
+          <span className="a-act-ago">{agoText}</span>
+        </div>
       </Link>
       <button
         type="button"
         title="标为已读"
-        style={styles.dismissBtn}
+        className="a-btn sm ghost"
+        style={{ alignSelf: 'center', marginLeft: 6 }}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -316,115 +309,14 @@ function ago(iso) {
   return `${Math.floor(h / 24)}d`;
 }
 
+// 只剩布局(grid / flex / 列表复位),视觉一律走 admin.css 类。
 const styles = {
-  header: {
-    display: 'flex',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    gap: 12,
-    flexWrap: 'wrap',
-  },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  headN: { color: 'var(--accent)', fontSize: 14, letterSpacing: '0.06em' },
-  headSlash: { color: 'var(--fg-4)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0', maxWidth: 640 },
-  headerRight: { display: 'flex', alignItems: 'center', gap: 10 },
-  newCount: { fontSize: 11, color: 'var(--fg-3)' },
-  btn: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '5px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  btnGhost: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '5px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
     gap: 14,
   },
-  section: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    overflow: 'hidden',
-    minWidth: 0,
-  },
-  sectionHead: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 8,
-    padding: '10px 14px',
-    borderBottom: '1px solid var(--line)',
-    background: 'var(--bg)',
-  },
-  sectionTitle: {
-    fontSize: 11,
-    color: 'var(--fg-2)',
-    letterSpacing: '0.06em',
-    fontWeight: 600,
-  },
-  sectionCount: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    letterSpacing: '0.04em',
-  },
-  sectionLink: { fontSize: 10, color: 'var(--fg-3)', textDecoration: 'none' },
   list: { margin: 0, padding: 0, listStyle: 'none' },
-  li: { borderBottom: '1px solid var(--line)' },
-  empty: {
-    padding: '14px',
-    fontSize: 11,
-    color: 'var(--fg-4)',
-    fontStyle: 'italic',
-    textAlign: 'center',
-  },
+  rowWrap: { display: 'flex', alignItems: 'stretch', paddingRight: 10 },
   rowLink: { textDecoration: 'none', color: 'inherit', display: 'block', flex: 1, minWidth: 0 },
-  rowWrap: { display: 'flex', alignItems: 'stretch' },
-  dismissBtn: {
-    background: 'transparent', border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)', fontFamily: 'inherit', fontSize: 11,
-    padding: '0 10px', cursor: 'pointer',
-    borderRadius: 3, marginLeft: 6, alignSelf: 'center',
-  },
-  row: {
-    display: 'grid',
-    gridTemplateColumns: 'minmax(80px, max-content) minmax(80px, max-content) minmax(0, 1fr) max-content',
-    alignItems: 'baseline',
-    gap: 8,
-    padding: '7px 14px 7px 12px',
-    fontSize: 11,
-    color: 'var(--fg-2)',
-    fontVariantNumeric: 'tabular-nums',
-  },
-  rowAccent: { color: 'var(--fg)', fontWeight: 600 },
-  rowMuted: { color: 'var(--fg-3)' },
-  rowBody: {
-    color: 'var(--fg-2)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  rowAgo: { color: 'var(--fg-4)' },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 11,
-    border: '1px solid var(--danger)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    marginBottom: 12,
-  },
 };

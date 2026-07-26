@@ -71,27 +71,26 @@ const headerStyle = {
   padding: '14px 18px',
   borderBottom: '1px solid var(--line)',
 };
-const titleStyle = { fontSize: 13, fontWeight: 600, color: 'var(--fg)' };
-const hintStyle = { color: 'var(--fg-4)', fontSize: 11 };
+const titleStyle = { fontSize: 14, fontWeight: 600, color: 'var(--ink, var(--fg))' };
+const hintStyle = { color: 'var(--ink3, var(--fg-4))', fontSize: 11 };
 const bodyStyle = { padding: '12px 18px 18px', overflow: 'auto' };
 const groupStyle = { marginBottom: 16 };
 const scopeStyle = {
-  fontSize: 9,
-  letterSpacing: '0.12em',
-  textTransform: 'uppercase',
-  color: 'var(--fg-4)',
+  fontSize: 10,
+  letterSpacing: '0.3em', // 与侧栏分组题眉一致
+  color: 'var(--ink3, var(--fg-4))',
   marginBottom: 6,
 };
-const tableStyle = { width: '100%', fontSize: 12, borderCollapse: 'collapse' };
+const tableStyle = { width: '100%', fontSize: 13, borderCollapse: 'collapse' };
 const keysCellStyle = { padding: '4px 8px 4px 0', whiteSpace: 'nowrap' };
-const descCellStyle = { padding: '4px 0', color: 'var(--fg-2)' };
+const descCellStyle = { padding: '4px 0', color: 'var(--ink2, var(--fg-2))' };
 const kbdStyle = {
   padding: '1px 6px',
-  border: '1px solid var(--line)',
-  borderRadius: 3,
-  background: 'var(--bg-3)',
-  color: 'var(--fg)',
-  fontSize: 11,
-  fontFamily: "'JetBrains Mono', monospace",
+  border: '1px solid var(--line2, var(--line))',
+  borderBottomWidth: 2,
+  borderRadius: 4,
+  color: 'var(--ink2, var(--fg))',
+  fontSize: 10,
+  fontFamily: 'var(--mono, monospace)', // 快捷键属于数据,mono 正当
 };
-const plusStyle = { color: 'var(--fg-4)', margin: '0 4px' };
+const plusStyle = { color: 'var(--ink3, var(--fg-4))', margin: '0 4px' };

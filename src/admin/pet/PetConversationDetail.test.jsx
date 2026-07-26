@@ -64,7 +64,7 @@ describe('PetConversationDetail', () => {
     const { apiPet } = await import('../../api/pet.js');
     render(withProvider(<PetConversationDetail />));
     await waitFor(() => screen.getByText(/meow hi/));
-    fireEvent.click(screen.getByText(/delete all/i));
+    fireEvent.click(screen.getByTestId('conv-delete-all'));
     const ok = await screen.findByTestId('confirm-ok');
     fireEvent.click(ok);
     await waitFor(() => expect(apiPet.deleteConversation).toHaveBeenCalledWith('abc'));

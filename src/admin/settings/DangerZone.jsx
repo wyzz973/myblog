@@ -23,21 +23,16 @@ export default function DangerZone() {
   }, []);
 
   return (
-    <div style={styles.shell}>
-      <header style={styles.banner}>
-        <span style={styles.bannerDot} />
-        <div>
-          <div style={styles.bannerTitle}>危险操作</div>
-          <div style={styles.bannerSub}>
-            高风险操作。大部分操作需要输入账号密码，并按 IP 限制每小时 1 次。
-          </div>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <header style={bannerStyle}>
+        <span className="a-pill danger"><i />危险操作</span>
+        <span className="a-muted">
+          高风险操作。大部分操作需要输入账号密码,并按 IP 限制每小时 1 次。
+        </span>
       </header>
 
-      {statusLoading && <div style={styles.muted}>正在加载状态...</div>}
-      {statusErr && !statusLoading && (
-        <div style={styles.error}>错误：{statusErr}</div>
-      )}
+      {statusLoading && <div className="a-muted">正在加载状态…</div>}
+      {statusErr && !statusLoading && <div className="a-error">{statusErr}</div>}
 
       <ExportSection />
       <ImportSection />
@@ -141,72 +136,73 @@ function ExportSection() {
 
   return (
     <Section title="导出站点" subtitle="生成包含全部数据的 zip 快照">
-      <form onSubmit={onRequest} style={styles.form} noValidate>
-        <label style={styles.label}>
-          <span style={styles.labelText}>账号密码</span>
+      <form onSubmit={onRequest} style={{ maxWidth: 360 }} noValidate>
+        <div className="a-field">
+          <label htmlFor="export-password">账号密码</label>
           <input
+            id="export-password"
+            className="a-input"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            style={styles.input}
             autoComplete="current-password"
             required
           />
-        </label>
-        <div style={styles.actions}>
-          <button
-            type="submit"
-            disabled={requesting || !password}
-            style={styles.btnDanger}
-          >
-            {requesting ? '请求中...' : '请求导出'}
-          </button>
         </div>
-        {error && <div style={styles.error}>! {error}</div>}
+        <button
+          type="submit"
+          disabled={requesting || !password}
+          className="a-btn danger"
+        >
+          {requesting ? '请求中…' : '请求导出'}
+        </button>
+        {error && <div className="a-error" style={{ marginTop: 12 }}>{error}</div>}
       </form>
 
-      <div style={styles.subTitle}>最近任务</div>
-      {loading && <div style={styles.muted}>加载中...</div>}
+      <hr className="a-divider" />
+
+      <div className="a-muted" style={{ marginBottom: 10 }}>最近任务</div>
+      {loading && <div className="a-muted">加载中…</div>}
       {!loading && (!jobs || jobs.length === 0) && (
-        <div style={styles.muted}>暂无导出任务。</div>
+        <div className="a-empty">暂无导出任务。</div>
       )}
       {!loading && jobs && jobs.length > 0 && (
-        <table style={styles.table}>
+        <table className="a-table">
           <thead>
             <tr>
-              <th style={styles.th}>id</th>
-              <th style={styles.th}>状态</th>
-              <th style={styles.th}>请求时间</th>
-              <th style={styles.th}>完成时间</th>
-              <th style={styles.th}>大小</th>
-              <th style={styles.th} />
+              <th>ID</th>
+              <th>状态</th>
+              <th>请求时间</th>
+              <th>完成时间</th>
+              <th>大小</th>
+              <th />
             </tr>
           </thead>
           <tbody>
             {jobs.map((j) => (
               <tr key={j.id}>
-                <td style={styles.td}>
-                  <code style={styles.codeId} title={j.id}>{j.id.slice(0, 10)}…</code>
+                <td>
+                  <code className="a-num" title={j.id}>{j.id.slice(0, 10)}…</code>
                 </td>
-                <td style={styles.td}>
+                <td>
                   <StatusPill status={j.status} polling={activeId === j.id} />
                 </td>
-                <td style={styles.td}>{fmtDate(j.created_at)}</td>
-                <td style={styles.td}>{j.completed_at ? fmtDate(j.completed_at) : '—'}</td>
-                <td style={styles.td}>{j.file_size ? fmtBytes(j.file_size) : '—'}</td>
-                <td style={{ ...styles.td, textAlign: 'right' }}>
+                <td className="a-num">{fmtDate(j.created_at)}</td>
+                <td className="a-num">{j.completed_at ? fmtDate(j.completed_at) : '—'}</td>
+                <td className="a-num">{j.file_size ? fmtBytes(j.file_size) : '—'}</td>
+                <td style={{ textAlign: 'right' }}>
                   {j.status === 'done' && (
                     <button
                       type="button"
                       onClick={() => onDownload(j.id)}
-                      style={styles.btnSecondary}
+                      className="a-btn sm"
                     >
                       下载
                     </button>
                   )}
                   {j.status === 'failed' && j.error && (
-                    <span style={{ color: 'var(--danger)', fontSize: 11 }} title={j.error}>
+                    <span style={{ color: 'var(--red)', fontSize: 12 }} title={j.error}>
                       失败
                     </span>
                   )}
@@ -253,43 +249,43 @@ function ImportSection() {
   }
 
   return (
-    <Section title="导入站点" subtitle="从 zip 导出恢复，会替换当前数据">
-      <form onSubmit={onSubmit} style={styles.form} noValidate>
-        <label style={styles.label}>
-          <span style={styles.labelText}>导出 zip 文件</span>
+    <Section title="导入站点" subtitle="从 zip 导出恢复,会替换当前数据">
+      <form onSubmit={onSubmit} style={{ maxWidth: 360 }} noValidate>
+        <div className="a-field">
+          <label htmlFor="import-file">导出 zip 文件</label>
           <input
+            id="import-file"
+            className="a-input"
             type="file"
             accept=".zip,application/zip"
             onChange={(e) => setFile(e.target.files?.[0] || null)}
-            style={styles.fileInput}
             required
           />
-        </label>
-        <label style={styles.label}>
-          <span style={styles.labelText}>账号密码</span>
+        </div>
+        <div className="a-field">
+          <label htmlFor="import-password">账号密码</label>
           <input
+            id="import-password"
+            className="a-input"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            style={styles.input}
             autoComplete="current-password"
             required
           />
-        </label>
-        <div style={styles.actions}>
-          <button
-            type="submit"
-            disabled={busy || !file || !password}
-            style={styles.btnDanger}
-          >
-            {busy ? '导入中...' : '导入 zip'}
-          </button>
         </div>
-        {error && <div style={styles.error}>! {error}</div>}
+        <button
+          type="submit"
+          disabled={busy || !file || !password}
+          className="a-btn danger"
+        >
+          {busy ? '导入中…' : '导入 zip'}
+        </button>
+        {error && <div className="a-error" style={{ marginTop: 12 }}>{error}</div>}
         {result && (
-          <div style={styles.notice}>
-            导入完成：{result.tables_imported} 张表、{result.posts_imported} 篇文章、{' '}
+          <div style={{ ...noticeStyle, marginTop: 12 }}>
+            导入完成:{result.tables_imported} 张表、{result.posts_imported} 篇文章、{' '}
             {result.media_imported} 个媒体文件。
           </div>
         )}
@@ -298,7 +294,7 @@ function ImportSection() {
       {confirmOpen && (
         <ConfirmModal
           title="确认导入"
-          body="这会用 zip 内容替换当前全部站点数据，且不可恢复。确定继续？"
+          body="这会用 zip 内容替换当前全部站点数据,且不可恢复。确定继续?"
           confirmLabel="确认替换站点"
           onConfirm={actuallyImport}
           onCancel={() => setConfirmOpen(false)}
@@ -358,83 +354,74 @@ function DeleteSection({ status, onChange }) {
 
   if (pendingAt) {
     return (
-      <Section
-        title="删除站点"
-        subtitle="站点删除已进入排程"
-        critical
-      >
-        <div style={styles.scheduledBox}>
-          <div style={styles.scheduledTitle}>站点删除已排程</div>
-          <div style={styles.scheduledMeta}>
-            排程时间：<span style={{ color: 'var(--fg)' }}>{fmtDate(pendingAt)}</span>
+      <Section title="删除站点" subtitle="站点删除已进入排程">
+        <div style={scheduledBoxStyle}>
+          <span className="a-pill danger"><i />站点删除已排程</span>
+          <div className="a-muted">
+            排程时间 <span className="a-num" style={{ color: 'var(--ink)' }}>{fmtDate(pendingAt)}</span>
           </div>
           {daysRem != null && (
-            <div style={styles.scheduledMeta}>
-              剩余天数：<span style={{ color: 'var(--accent)' }}>{daysRem}</span>
+            <div className="a-muted">
+              剩余天数 <span className="a-num" style={{ color: 'var(--acc)' }}>{daysRem}</span>
             </div>
           )}
-          <div style={styles.actions}>
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={cancelBusy}
-              style={styles.btnPrimary}
-            >
-              {cancelBusy ? '取消中...' : '取消删除'}
-            </button>
-          </div>
-          {error && <div style={styles.error}>! {error}</div>}
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={cancelBusy}
+            className="a-btn primary"
+            style={{ alignSelf: 'flex-start' }}
+          >
+            {cancelBusy ? '取消中…' : '取消删除'}
+          </button>
+          {error && <div className="a-error">{error}</div>}
         </div>
       </Section>
     );
   }
 
   return (
-    <Section
-      title="删除站点"
-      subtitle="排程 7 天宽限期后的永久删除"
-      critical
-    >
-      <form onSubmit={onSubmit} style={styles.form} noValidate>
-        <label style={styles.label}>
-          <span style={styles.labelText}>账号密码</span>
+    <Section title="删除站点" subtitle="排程 7 天宽限期后的永久删除">
+      <form onSubmit={onSubmit} style={{ maxWidth: 360 }} noValidate>
+        <div className="a-field">
+          <label htmlFor="delete-password">账号密码</label>
           <input
+            id="delete-password"
+            className="a-input"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            style={styles.input}
             autoComplete="current-password"
             required
           />
-        </label>
-        <label style={styles.label}>
-          <span style={styles.labelText}>输入站点标识以确认</span>
+        </div>
+        <div className="a-field">
+          <label htmlFor="delete-handle">输入站点标识以确认</label>
           <input
+            id="delete-handle"
+            className="a-input mono"
             type="text"
             value={handle}
             onChange={(e) => setHandle(e.target.value)}
             placeholder="my-site-handle"
-            style={styles.input}
             required
           />
-        </label>
-        <div style={styles.actions}>
-          <button
-            type="submit"
-            disabled={busy || !password || !handle.trim()}
-            style={styles.btnDanger}
-          >
-            {busy ? '排程中...' : '排程删除'}
-          </button>
         </div>
-        {error && <div style={styles.error}>! {error}</div>}
+        <button
+          type="submit"
+          disabled={busy || !password || !handle.trim()}
+          className="a-btn danger"
+        >
+          {busy ? '排程中…' : '排程删除'}
+        </button>
+        {error && <div className="a-error" style={{ marginTop: 12 }}>{error}</div>}
       </form>
 
       {confirmOpen && (
         <ConfirmModal
           title="确认删除站点"
-          body={`确定排程删除 "${handle}"？数据永久删除前有 7 天可取消。`}
+          body={`确定排程删除「${handle}」?数据永久删除前有 7 天可取消。`}
           confirmLabel="确认排程删除"
           onConfirm={actuallyDelete}
           onCancel={() => setConfirmOpen(false)}
@@ -446,47 +433,23 @@ function DeleteSection({ status, onChange }) {
 
 // --- chrome -----------------------------------------------------------------
 
-function Section({ title, subtitle, critical, children }) {
+function Section({ title, subtitle, children }) {
   return (
-    <section
-      style={{
-        ...styles.card,
-        ...(critical ? styles.cardCritical : null),
-      }}
-    >
-      <div style={styles.cardHead}>
-        <div style={{ ...styles.cardTitle, ...(critical ? { color: 'var(--danger)' } : null) }}>
-          {title}
-        </div>
-        {subtitle && <div style={styles.cardSubtitle}>{subtitle}</div>}
+    <section className="a-panel" style={dangerPanelStyle}>
+      <div className="a-panel-head">
+        <b style={{ color: 'var(--red)' }}>{title}</b>
+        {subtitle && <span className="a-muted">{subtitle}</span>}
       </div>
-      <div style={styles.cardBody}>{children}</div>
+      <div className="a-panel-body">{children}</div>
     </section>
   );
 }
 
 function StatusPill({ status, polling }) {
-  const palette = {
-    pending: { bg: 'color-mix(in oklab, var(--fg-3) 20%, transparent)', fg: 'var(--fg-2)' },
-    running: { bg: 'color-mix(in oklab, var(--accent) 20%, transparent)', fg: 'var(--accent)' },
-    done: { bg: 'color-mix(in oklab, var(--accent) 30%, transparent)', fg: 'var(--accent)' },
-    failed: { bg: 'color-mix(in oklab, var(--danger) 20%, transparent)', fg: 'var(--danger)' },
-  };
-  const c = palette[status] || palette.pending;
+  const tone = { pending: 'neutral', running: 'sched', done: 'ok', failed: 'danger' }[status] || 'neutral';
   return (
-    <span
-      style={{
-        fontSize: 10,
-        padding: '2px 8px',
-        borderRadius: 999,
-        background: c.bg,
-        color: c.fg,
-        textTransform: 'uppercase',
-        letterSpacing: '0.06em',
-        fontWeight: 600,
-      }}
-    >
-      {statusLabel(status)}{polling ? ' ...' : ''}
+    <span className={`a-pill ${tone}`}>
+      <i />{statusLabel(status)}{polling ? ' …' : ''}
     </span>
   );
 }
@@ -503,19 +466,19 @@ function statusLabel(status) {
 
 function ConfirmModal({ title, body, confirmLabel, onConfirm, onCancel }) {
   return (
-    <div style={styles.modalShell} role="dialog" aria-modal="true">
-      <div style={styles.modal}>
-        <div style={styles.modalHead}>
-          <span style={styles.modalTitle}>{title}</span>
-          <button type="button" onClick={onCancel} style={styles.modalClose}>×</button>
+    <div style={modalShellStyle} role="dialog" aria-modal="true">
+      <div className="a-panel" style={{ ...modalStyle, ...dangerPanelStyle }}>
+        <div className="a-panel-head">
+          <b style={{ color: 'var(--red)' }}>{title}</b>
+          <button type="button" onClick={onCancel} className="a-btn ghost sm">×</button>
         </div>
-        <div style={styles.modalBody}>
-          <div style={{ fontSize: 12, color: 'var(--fg-2)' }}>{body}</div>
-          <div style={styles.actions}>
-            <button type="button" onClick={onConfirm} style={styles.btnDanger}>
+        <div className="a-panel-body">
+          <div style={{ marginBottom: 14 }}>{body}</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={onConfirm} className="a-btn danger">
               {confirmLabel}
             </button>
-            <button type="button" onClick={onCancel} style={styles.btnSecondary}>
+            <button type="button" onClick={onCancel} className="a-btn">
               取消
             </button>
           </div>
@@ -542,220 +505,45 @@ function fmtBytes(n) {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-const styles = {
-  shell: { display: 'flex', flexDirection: 'column', gap: 14 },
-  banner: {
-    display: 'flex',
-    gap: 12,
-    alignItems: 'flex-start',
-    padding: '12px 14px',
-    border: '1px solid var(--danger)',
-    borderRadius: 6,
-    background: 'color-mix(in oklab, var(--danger) 8%, transparent)',
-  },
-  bannerDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 999,
-    background: 'var(--danger)',
-    boxShadow: '0 0 8px var(--danger)',
-    marginTop: 4,
-  },
-  bannerTitle: {
-    fontSize: 13,
-    color: 'var(--danger)',
-    fontWeight: 700,
-    letterSpacing: '0.04em',
-  },
-  bannerSub: { fontSize: 11, color: 'var(--fg-3)', marginTop: 2 },
-
-  card: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '14px 16px',
-  },
-  cardCritical: {
-    border: '1px solid color-mix(in oklab, var(--danger) 50%, var(--line))',
-  },
-  cardHead: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 10,
-    paddingBottom: 8,
-    marginBottom: 10,
-    borderBottom: '1px dashed var(--line)',
-  },
-  cardTitle: { fontSize: 14, color: 'var(--fg)', fontWeight: 600 },
-  cardSubtitle: { fontSize: 11, color: 'var(--fg-4)' },
-  cardBody: { display: 'flex', flexDirection: 'column', gap: 14 },
-
-  form: { display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 360 },
-  label: { display: 'flex', flexDirection: 'column', gap: 4 },
-  labelText: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  input: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-  },
-  fileInput: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '6px 8px',
-    fontFamily: 'inherit',
-    fontSize: 11,
-    borderRadius: 4,
-  },
-  actions: { display: 'flex', gap: 8 },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '7px 12px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    letterSpacing: '0.04em',
-  },
-  btnSecondary: {
-    background: 'transparent',
-    color: 'var(--fg-2)',
-    padding: '7px 12px',
-    border: '1px solid var(--line-2)',
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontFamily: 'inherit',
-  },
-  btnDanger: {
-    background: 'var(--danger)',
-    color: '#fff',
-    padding: '7px 12px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontFamily: 'inherit',
-    fontWeight: 600,
-    letterSpacing: '0.04em',
-  },
-  subTitle: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-    marginTop: 4,
-  },
-  table: {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: 12,
-    color: 'var(--fg-2)',
-  },
-  th: {
-    textAlign: 'left',
-    padding: '6px 8px',
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-    borderBottom: '1px solid var(--line)',
-    fontWeight: 500,
-  },
-  td: {
-    padding: '8px',
-    borderBottom: '1px solid var(--line)',
-    fontVariantNumeric: 'tabular-nums',
-  },
-  codeId: {
-    fontFamily: 'inherit',
-    fontSize: 11,
-    color: 'var(--fg-3)',
-  },
-  scheduledBox: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-    padding: 12,
-    border: '1px solid var(--danger)',
-    borderRadius: 4,
-    background: 'color-mix(in oklab, var(--danger) 10%, transparent)',
-  },
-  scheduledTitle: {
-    fontSize: 13,
-    color: 'var(--danger)',
-    fontWeight: 600,
-  },
-  scheduledMeta: { fontSize: 11, color: 'var(--fg-3)' },
-
-  notice: {
-    fontSize: 11,
-    color: 'var(--accent)',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    background: 'color-mix(in oklab, var(--accent) 10%, transparent)',
-    padding: '6px 10px',
-    borderRadius: 4,
-  },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 11,
-    border: '1px solid var(--danger)',
-    padding: '6px 10px',
-    borderRadius: 4,
-    background: 'color-mix(in oklab, var(--danger) 10%, transparent)',
-  },
-  muted: { color: 'var(--fg-3)', fontSize: 12 },
-
-  modalShell: {
-    position: 'fixed',
-    inset: 0,
-    background: 'color-mix(in oklab, #000 70%, transparent)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    zIndex: 50,
-  },
-  modal: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--danger)',
-    borderRadius: 6,
-    width: '100%',
-    maxWidth: 480,
-    boxShadow: '0 0 24px color-mix(in oklab, var(--danger) 60%, transparent)',
-  },
-  modalHead: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '12px 14px',
-    borderBottom: '1px solid var(--line)',
-  },
-  modalTitle: { fontSize: 13, color: 'var(--fg)', fontWeight: 600 },
-  modalClose: {
-    background: 'transparent',
-    border: 0,
-    color: 'var(--fg-3)',
-    fontSize: 18,
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-  },
-  modalBody: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    padding: 14,
-  },
+// 危险区统一用红色描边区分于普通面板。
+const dangerPanelStyle = { borderColor: 'rgba(224, 108, 85, 0.4)' };
+const bannerStyle = {
+  display: 'flex',
+  gap: 12,
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  padding: '12px 16px',
+  border: '1px solid rgba(224, 108, 85, 0.4)',
+  borderRadius: 10,
+  background: 'var(--red-dim)',
 };
+const scheduledBoxStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 10,
+  padding: 14,
+  border: '1px solid rgba(224, 108, 85, 0.4)',
+  borderRadius: 7,
+  background: 'var(--red-dim)',
+};
+// admin.css 还没有「成功/提示」条的公共类,先用令牌拼一个本地样式。
+const noticeStyle = {
+  fontSize: 12,
+  color: 'var(--acc)',
+  border: '1px solid rgba(87, 217, 147, 0.4)',
+  background: 'var(--acc-dim)',
+  padding: '8px 12px',
+  borderRadius: 7,
+};
+const modalShellStyle = {
+  position: 'fixed',
+  inset: 0,
+  background: 'color-mix(in oklab, #000 68%, transparent)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 24,
+  zIndex: 50,
+};
+const modalStyle = { width: '100%', maxWidth: 480 };

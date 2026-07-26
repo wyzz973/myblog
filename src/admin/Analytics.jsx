@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiAnalytics } from '../api/analytics.js';
+import SectionHead from './ui/SectionHead.jsx';
 
 const RANGES = [
   { id: '7d', label: '7 天' },
@@ -45,68 +46,61 @@ export default function Analytics() {
 
   return (
     <div>
-      <header style={styles.header}>
-        <div>
-          <h1 style={styles.h1}>数据分析</h1>
-          <p style={styles.lead}>查看所选时间窗口内的访问趋势和内容表现。</p>
-        </div>
-        <div style={styles.rangeRow}>
-          {RANGES.map((r) => {
-            const active = r.id === range;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setRange(r.id)}
-                style={{
-                  ...styles.rangeBtn,
-                  ...(active ? styles.rangeBtnActive : null),
-                }}
-              >
-                {r.label}
-              </button>
-            );
-          })}
-          <SinceDatePicker range={range} onChange={setRange} />
-          <ExportCsvButton range={range} />
-        </div>
-      </header>
+      <SectionHead title="数据分析" lead="查看所选时间窗口内的访问趋势与内容表现。" />
 
-      {loading && <div style={styles.muted}>正在加载数据...</div>}
-      {error && !loading && <div style={styles.error}>错误：{error}</div>}
+      <div className="a-toolbar">
+        {RANGES.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => setRange(r.id)}
+            className={`a-chip${r.id === range ? ' on' : ''}`}
+          >
+            {r.label}
+          </button>
+        ))}
+        <SinceDatePicker range={range} onChange={setRange} />
+        <span className="spacer" />
+        <ExportCsvButton range={range} />
+      </div>
+
+      {loading && <div className="a-muted">正在加载数据…</div>}
+      {error && !loading && <div className="a-error">错误:{error}</div>}
 
       {!loading && !error && bundle && (
         <>
-          <Section title="每日访问">
-            <HitsChart series={bundle.timeseries || []} />
-          </Section>
+          <Panel title="每日访问">
+            <div className="a-panel-body">
+              <HitsChart series={bundle.timeseries || []} />
+            </div>
+          </Panel>
 
-          <div style={styles.grid}>
-            <Section title="热门路径">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
+            <Panel title="热门路径">
               <RankTable
                 rows={(bundle.top_paths || []).map((r) => ({
                   label: r.path,
                   count: r.hits,
                 }))}
               />
-            </Section>
-            <Section title="来源排行">
+            </Panel>
+            <Panel title="来源排行">
               <RankTable
                 rows={(bundle.top_referrers || []).map((r) => ({
                   label: r.referrer || '直接访问',
                   count: r.hits,
                 }))}
               />
-            </Section>
-            <Section title="国家 / 地区排行">
+            </Panel>
+            <Panel title="国家 / 地区排行">
               <RankTable
                 rows={(bundle.top_countries || []).map((r) => ({
                   label: r.country || '未知',
                   count: r.hits,
                 }))}
               />
-            </Section>
-            <Section title="热门文章">
+            </Panel>
+            <Panel title="热门文章">
               <RankTable
                 rows={(posts || []).map((r) => ({
                   label: r.title || r.post_id,
@@ -115,15 +109,15 @@ export default function Analytics() {
                   testId: `hot-post-${r.post_id}`,
                 }))}
               />
-            </Section>
-            <Section title="热门标签">
+            </Panel>
+            <Panel title="热门标签">
               <RankTable
                 rows={(tags || []).map((r) => ({
                   label: r.name || r.slug,
                   count: r.hits,
                 }))}
               />
-            </Section>
+            </Panel>
           </div>
         </>
       )}
@@ -131,11 +125,11 @@ export default function Analytics() {
   );
 }
 
-function Section({ title, children }) {
+function Panel({ title, children }) {
   return (
-    <section style={styles.section}>
-      <div style={styles.sectionTitle}>{title}</div>
-      <div style={styles.sectionBody}>{children}</div>
+    <section className="a-panel" style={{ marginBottom: 14 }}>
+      <div className="a-panel-head"><b>{title}</b></div>
+      {children}
     </section>
   );
 }
@@ -153,7 +147,7 @@ function HitsChart({ series }) {
   })), [series]);
 
   if (!data.length) {
-    return <div style={styles.muted}>这个时间范围内暂无访问。</div>;
+    return <div className="a-muted">这个时间范围内暂无访问。</div>;
   }
   const max = Math.max(1, ...data.map((d) => d.hits));
   const nonZero = data.reduce((n, d) => n + (d.hits > 0 ? 1 : 0), 0);
@@ -171,13 +165,13 @@ function HitsChart({ series }) {
     barW = Math.max(1, innerW / data.length - barGap);
     barX0 = padX;
   }
-  // 「零访问日」用 1px baseline tick（var(--line-2)）来让轴上每一天都有
+  // 「零访问日」用 1px baseline tick（var(--line2)）来让轴上每一天都有
   // 可见标记，避免 30 天里只有一根柱时主视图看起来像是断的。
   const baselineY = height - padY;
   const tickH = 2;
 
   return (
-    <div style={styles.chartShell}>
+    <div>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
@@ -204,7 +198,7 @@ function HitsChart({ series }) {
                 y={baselineY - tickH}
                 width={Math.max(1, barW)}
                 height={tickH}
-                fill="var(--line-2)"
+                fill="var(--line2)"
               >
                 <title>{`${d.date}: 0`}</title>
               </rect>
@@ -217,27 +211,21 @@ function HitsChart({ series }) {
               y={y}
               width={barW}
               height={h}
-              fill="var(--accent)"
+              fill="var(--acc)"
               opacity={0.85}
             >
               <title>{`${d.date}: ${d.hits}`}</title>
             </rect>
           );
         })}
-        <text
-          x={padX}
-          y={padY - 2}
-          fill="var(--fg-4)"
-          fontSize="10"
-          fontFamily="'JetBrains Mono', ui-monospace, monospace"
-        >
+        <text x={padX} y={padY - 2} fill="var(--ink3)" fontSize="10" fontFamily="var(--mono)">
           最高 {max.toLocaleString()}
           {nonZero < data.length && ` · 仅 ${nonZero} / ${data.length} 天有访问`}
         </text>
       </svg>
-      <div style={styles.chartAxis}>
-        <span>{data[0].date}</span>
-        <span>{data[data.length - 1].date}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+        <span className="a-num a-muted">{data[0].date}</span>
+        <span className="a-num a-muted">{data[data.length - 1].date}</span>
       </div>
     </div>
   );
@@ -245,33 +233,34 @@ function HitsChart({ series }) {
 
 function RankTable({ rows }) {
   if (!rows || rows.length === 0) {
-    return <div style={styles.muted}>暂无数据。</div>;
+    return <div className="a-empty">暂无数据。</div>;
   }
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <table style={styles.table}>
+    <table className="a-table">
       <tbody>
         {rows.map((r, i) => {
-          const pct = (r.count / max) * 100;
           const labelCell = r.href ? (
-            <Link
-              to={r.href}
-              data-testid={r.testId}
-              style={styles.tdLabelLink}
-              title={r.label}
-            >{r.label}</Link>
+            <Link to={r.href} data-testid={r.testId} title={r.label}><b>{r.label}</b></Link>
           ) : (
-            <span title={r.label}>{r.label}</span>
+            <b title={r.label}>{r.label}</b>
           );
           return (
             <tr key={`${r.label}-${i}`}>
-              <td style={styles.tdRank}>{i + 1}</td>
-              <td style={styles.tdLabel}>{labelCell}</td>
-              <td style={styles.tdCount}>{r.count.toLocaleString()}</td>
-              <td style={styles.tdBar}>
-                <div style={styles.barShell}>
-                  <div style={{ ...styles.barFill, width: `${pct}%` }} />
-                </div>
+              <td className="c-num" style={{ width: 28 }}>
+                <span className="a-num">{i + 1}</span>
+              </td>
+              <td
+                className="t-title"
+                style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {labelCell}
+              </td>
+              <td className="c-num" style={{ width: 64 }}>
+                <span className="a-num">{r.count.toLocaleString()}</span>
+              </td>
+              <td style={{ width: '38%' }}>
+                <ShareBar ratio={r.count / max} />
               </td>
             </tr>
           );
@@ -281,120 +270,22 @@ function RankTable({ rows }) {
   );
 }
 
-const styles = {
-  header: {
-    marginBottom: 18,
-    display: 'flex',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 16,
-    flexWrap: 'wrap',
-  },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  rangeRow: { display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' },
-  rangeBtn: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '6px 12px',
-    fontFamily: 'inherit',
-    fontSize: 11,
-    borderRadius: 4,
-    cursor: 'pointer',
-    letterSpacing: '0.04em',
-  },
-  rangeBtnActive: {
-    background: 'color-mix(in oklab, var(--accent) 16%, transparent)',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    color: 'var(--fg)',
-  },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-    gap: 14,
-  },
-  section: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '12px 14px 14px',
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-    marginBottom: 10,
-  },
-  sectionBody: {},
-  chartShell: { width: '100%' },
-  chartAxis: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    marginTop: 4,
-  },
-  table: {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: 12,
-    color: 'var(--fg-2)',
-    fontVariantNumeric: 'tabular-nums',
-  },
-  tdRank: {
-    width: 22,
-    color: 'var(--fg-4)',
-    padding: '4px 6px 4px 0',
-    textAlign: 'right',
-  },
-  tdLabel: {
-    padding: '4px 8px 4px 0',
-    color: 'var(--fg)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    maxWidth: 140,
-  },
-  tdLabelLink: {
-    color: 'var(--accent)',
-    textDecoration: 'none',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    display: 'inline-block',
-    maxWidth: '100%',
-  },
-  tdCount: {
-    padding: '4px 8px 4px 0',
-    textAlign: 'right',
-    color: 'var(--accent)',
-    width: 64,
-  },
-  tdBar: { padding: '4px 0', width: '40%' },
-  barShell: {
-    height: 6,
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  barFill: {
-    height: '100%',
-    background: 'var(--accent)',
-    opacity: 0.7,
-  },
-  muted: { color: 'var(--fg-3)', fontSize: 12 },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-  },
-};
+// 占比条。用 SVG 而不是 div 是为了让配色留在 var() 令牌里(与图表同一
+// 套规则),不必在样式对象里写死颜色。
+function ShareBar({ ratio }) {
+  const pct = Math.max(0, Math.min(1, ratio || 0));
+  return (
+    <svg
+      viewBox="0 0 100 6"
+      preserveAspectRatio="none"
+      style={{ width: '100%', height: 6, display: 'block' }}
+      aria-hidden="true"
+    >
+      <rect x="0" y="0" width="100" height="6" rx="1" fill="var(--bg3)" />
+      <rect x="0" y="0" width={pct * 100} height="6" rx="1" fill="var(--acc)" fillOpacity="0.75" />
+    </svg>
+  );
+}
 
 // Task 25a: download per-post hits as CSV. Uses the authenticated
 // `apiAnalytics.downloadPostsCsv(range)` which builds a blob URL and
@@ -440,25 +331,27 @@ function SinceDatePicker({ range, onChange }) {
   }
 
   return (
-    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
       <input
         type="date"
         value={fromVal}
         max={todayUtc}
         onChange={(e) => emit(e.target.value, toVal)}
-        style={fromVal ? { ...styles.rangeBtn, ...styles.rangeBtnActive } : styles.rangeBtn}
+        className="a-input mono"
+        style={{ width: 'auto' }}
         data-testid="analytics-since-date"
         data-active={fromVal ? 'true' : undefined}
         aria-label="自定义起始日期"
       />
-      <span style={{ fontSize: 11, color: 'var(--fg-4)' }}>→</span>
+      <span className="a-muted">→</span>
       <input
         type="date"
         value={toVal}
         max={todayUtc}
         min={fromVal || undefined}
         onChange={(e) => emit(fromVal, e.target.value)}
-        style={toVal ? { ...styles.rangeBtn, ...styles.rangeBtnActive } : styles.rangeBtn}
+        className="a-input mono"
+        style={{ width: 'auto' }}
         data-testid="analytics-to-date"
         data-active={toVal ? 'true' : undefined}
         aria-label="自定义结束日期 (可选)"
@@ -485,7 +378,7 @@ function ExportCsvButton({ range }) {
       type="button"
       onClick={onClick}
       disabled={busy}
-      style={styles.rangeBtn}
+      className="a-btn sm"
       data-testid="analytics-export-csv"
       title="导出 per-post CSV"
     >

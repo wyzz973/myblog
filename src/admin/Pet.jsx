@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiPet } from '../api/pet.js';
 import { useConfirm } from './ui/UIProvider.jsx';
+import SectionHead from './ui/SectionHead.jsx';
 
 import PetBehavior from './pet/PetBehavior.jsx';
 import PetConversations from './pet/PetConversations.jsx';
@@ -10,13 +11,14 @@ import PetSpeciesEditor from './pet/PetSpeciesEditor.jsx';
 import PetTemplates from './pet/PetTemplates.jsx';
 import PetUsage from './pet/PetUsage.jsx';
 
+// tab id 保持英文（URL 契约 ?tab=behavior），label 走中文无衬线。
 const TABS = [
-  { id: 'behavior', label: 'Behavior' },
-  { id: 'species', label: 'Species' },
-  { id: 'personas', label: 'Personas' },
-  { id: 'templates', label: 'Prompt templates' },
-  { id: 'conversations', label: 'Conversations' },
-  { id: 'usage', label: 'Usage' },
+  { id: 'behavior', label: '行为' },
+  { id: 'species', label: '物种' },
+  { id: 'personas', label: '人格' },
+  { id: 'templates', label: '提示词模板' },
+  { id: 'conversations', label: '对话' },
+  { id: 'usage', label: '用量' },
 ];
 
 // Conversations / Usage 是只读视图（数据从 endpoint 拉，不存在 PUT
@@ -64,10 +66,10 @@ export default function Pet() {
     }
   }
 
-  async function resetSection(section) {
+  async function resetSection(section, label) {
     const ok = await confirm({
-      title: `重置 ${section}`,
-      message: `确定将所有 ${section} 重置为默认值吗？此操作不可撤销。`,
+      title: `重置「${label}」`,
+      message: `确定把全部${label}恢复为默认值吗？此操作不可撤销。`,
       confirmLabel: '重置',
       destructive: true,
     });
@@ -85,39 +87,53 @@ export default function Pet() {
     }
   }
 
-  if (loading) return <div className="pad">loading…</div>;
+  if (loading) return <div className="a-empty">加载中…</div>;
   // Initial-load failure (no config to edit): full-page error.
-  if (error && !config) return <div className="pad err">{error}</div>;
+  if (error && !config) return <div className="a-error" role="alert">{error}</div>;
   if (!config) return null;
 
+  const activeTab = TABS.find((t) => t.id === tab);
+
   return (
-    <div className="admin-pet">
-      <nav className="tabs">
+    <div data-testid="pet-page">
+      <SectionHead
+        title="宠物助手"
+        lead={config.enabled ? '已启用 · 访客可召唤' : '已停用 · 公开站不显示宠物'}
+      />
+
+      <nav className="a-toolbar" aria-label="宠物助手分区">
         {TABS.map((t) => (
           <button
             type="button"
             key={t.id}
-            className={`tab ${tab === t.id ? 'active' : ''}`}
+            className={`a-chip${tab === t.id ? ' on' : ''}`}
+            aria-current={tab === t.id ? 'page' : undefined}
             onClick={() => setParams({ tab: t.id })}
           >{t.label}</button>
         ))}
-        <span className="grow" />
+        <span className="spacer" />
         {!TABS_WITHOUT_SAVE.has(tab) && (
           <>
-            <button type="button" className="primary" onClick={save} disabled={saving}>
-              {saving ? 'saving…' : 'Save'}
+            {savedTick > 0 && (
+              <span className="a-pill ok" data-testid="pet-saved-hint"><i />已保存</span>
+            )}
+            <button type="button" className="a-btn primary" onClick={save} disabled={saving}>
+              {saving ? '保存中…' : `保存${activeTab ? activeTab.label : ''}`}
             </button>
-            {savedTick > 0 && <span className="saved-hint">✓ saved</span>}
           </>
         )}
       </nav>
 
       {/* Inline error banner (save / reset failure) — keeps the form usable. */}
       {error && config && (
-        <div className="pad err" role="alert" style={{ marginBottom: 8 }}>
-          {error}
-          <button type="button" onClick={() => setError(null)} style={{ marginLeft: 12 }}>
-            dismiss
+        <div
+          className="a-error"
+          role="alert"
+          style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12 }}
+        >
+          <span style={{ flex: 1 }}>{error}</span>
+          <button type="button" className="a-btn sm" onClick={() => setError(null)}>
+            忽略
           </button>
         </div>
       )}
@@ -127,13 +143,13 @@ export default function Pet() {
       {tab === 'personas' && (
         <PetPersonas
           config={config} patch={patch} saving={saving}
-          onReset={() => resetSection('personas')}
+          onReset={() => resetSection('personas', '人格')}
         />
       )}
       {tab === 'templates' && (
         <PetTemplates
           config={config} patch={patch} saving={saving}
-          onReset={() => resetSection('templates')}
+          onReset={() => resetSection('templates', '提示词模板')}
         />
       )}
       {tab === 'conversations' && <PetConversations />}

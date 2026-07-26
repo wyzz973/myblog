@@ -44,37 +44,66 @@ export default function PetUsage() {
     return () => { mounted = false; };
   }, []);
 
-  if (loading) return <div className="hint pad">加载中...</div>;
-  if (error) return <div className="err pad">{error}</div>;
+  if (loading) return <div className="a-empty">加载中…</div>;
+  if (error) return <div className="a-error" role="alert">{error}</div>;
 
   return (
-    <div className="form pad">
-      <h2 style={{ margin: 0, fontSize: 14 }}>用量统计</h2>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' }}>
-        <div style={{ flex: '1 1 480px', minWidth: 320 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+        <div
+          style={{
+            flex: '1 1 480px',
+            minWidth: 320,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
+        >
           <UsageChart items={items} />
           <CostChart items={items} rates={rates} />
           <CostRatesEditor rates={rates} onChanged={reloadRates} />
         </div>
-        <div style={{ flex: '0 0 220px' }}>
+        <div style={{ flex: '0 0 240px', minWidth: 220 }}>
           <ModePieChart items={items} />
         </div>
       </div>
-      <div className="pet-usage-table">
-        <div className="pet-usage-head">
-          <span>日期</span><span>模式</span><span>来源</span><span>调用</span><span>Token</span>
+
+      <section className="a-panel">
+        <div className="a-panel-head">
+          <b>调用明细</b>
+          <span className="a-muted"><span className="a-num">{items.length}</span> 行</span>
         </div>
-        {items.map((row, i) => (
-          <div className="pet-usage-row" key={`${row.day}-${row.mode}-${row.source}-${i}`}>
-            <span>{row.day}</span>
-            <span>{row.mode}</span>
-            <span>{row.source}</span>
-            <span>{row.calls}</span>
-            <span>{row.estimated_total_tokens}</span>
+        {items.length === 0 ? (
+          <div className="a-empty">暂无用量记录。</div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="a-table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>模式</th>
+                  <th>来源</th>
+                  <th className="c-num">调用</th>
+                  <th className="c-num">Token</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row, i) => (
+                  <tr key={`${row.day}-${row.mode}-${row.source}-${i}`}>
+                    <td><span className="a-num">{row.day}</span></td>
+                    <td><span className="a-num">{row.mode}</span></td>
+                    <td><span className="a-num">{row.source}</span></td>
+                    <td className="c-num"><span className="a-num">{row.calls}</span></td>
+                    <td className="c-num">
+                      <span className="a-num">{row.estimated_total_tokens}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-        {items.length === 0 && <div className="hint">暂无用量记录</div>}
-      </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -95,100 +124,100 @@ function UsageChart({ items }) {
 
   if (daily.length === 0) {
     return (
-      <div data-testid="pet-usage-chart-empty" style={{ color: 'var(--fg-4)', fontSize: 12, padding: '8px 0' }}>
-        暂无图表数据。
-      </div>
+      <section className="a-panel" data-testid="pet-usage-chart-empty">
+        <div className="a-panel-head"><b>调用趋势</b></div>
+        <div className="a-empty">暂无图表数据。</div>
+      </section>
     );
   }
 
   return (
-    <div data-testid="pet-usage-chart" style={{ marginTop: 12, marginBottom: 12 }}>
-      <div
-        data-testid="pet-usage-legend"
-        style={{
-          display: 'flex',
-          gap: 14,
-          flexWrap: 'wrap',
-          fontSize: 11,
-          color: 'var(--fg-3)',
-          marginBottom: 6,
-        }}
-      >
-        {legend.map((e) => (
-          <span
-            key={e.source}
-            data-testid={`pet-usage-legend-${e.source}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
+    <section className="a-panel" data-testid="pet-usage-chart">
+      <div className="a-panel-head">
+        <b>调用趋势</b>
+        <span
+          data-testid="pet-usage-legend"
+          style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}
+        >
+          {legend.map((e) => (
             <span
-              aria-hidden="true"
-              style={{
-                display: 'inline-block',
-                width: 10,
-                height: 10,
-                borderRadius: 2,
-                background: e.color,
-              }}
-            />
-            <span>{e.label}</span>
-          </span>
-        ))}
+              key={e.source}
+              className="a-muted"
+              data-testid={`pet-usage-legend-${e.source}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  display: 'inline-block',
+                  width: 10,
+                  height: 10,
+                  borderRadius: 2,
+                  background: e.color,
+                }}
+              />
+              {e.label}
+            </span>
+          ))}
+        </span>
       </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        style={{ width: '100%', height: 'auto', display: 'block' }}
-        role="img"
-        aria-label={`pet usage: ${daily.length} days`}
-      >
-        <line
-          x1={PAD_X}
-          x2={W - PAD_X}
-          y1={H - PAD_Y}
-          y2={H - PAD_Y}
-          stroke="var(--line)"
-          strokeWidth="1"
-        />
-        {bars.map((bar) =>
-          bar.segments.map((seg, i) => (
-            <rect
-              key={`${bar.day}-${seg.source}-${i}`}
-              x={seg.x}
-              y={seg.y}
-              width={seg.w}
-              height={seg.h}
-              fill={SOURCE_COLORS[seg.source] || 'var(--fg-4)'}
-              opacity={0.85}
-              data-testid={`pet-usage-bar-${bar.day}-${seg.source}`}
-            >
-              <title>{`${bar.day} · ${SOURCE_LABELS[seg.source] || seg.source}: ${seg.calls}`}</title>
-            </rect>
-          )),
-        )}
-        {bars.length > 0 && (
-          <>
-            <text
-              x={PAD_X}
-              y={PAD_Y - 2}
-              fill="var(--fg-4)"
-              fontSize="10"
-              fontFamily="'JetBrains Mono', ui-monospace, monospace"
-            >
-              {bars[0].day}
-            </text>
-            <text
-              x={W - PAD_X}
-              y={PAD_Y - 2}
-              fill="var(--fg-4)"
-              fontSize="10"
-              textAnchor="end"
-              fontFamily="'JetBrains Mono', ui-monospace, monospace"
-            >
-              {bars[bars.length - 1].day}
-            </text>
-          </>
-        )}
-      </svg>
-    </div>
+      <div className="a-panel-body">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+          role="img"
+          aria-label={`pet usage: ${daily.length} days`}
+        >
+          <line
+            x1={PAD_X}
+            x2={W - PAD_X}
+            y1={H - PAD_Y}
+            y2={H - PAD_Y}
+            stroke="var(--line)"
+            strokeWidth="1"
+          />
+          {bars.map((bar) =>
+            bar.segments.map((seg, i) => (
+              <rect
+                key={`${bar.day}-${seg.source}-${i}`}
+                x={seg.x}
+                y={seg.y}
+                width={seg.w}
+                height={seg.h}
+                fill={SOURCE_COLORS[seg.source] || 'var(--ink3)'}
+                opacity={0.85}
+                data-testid={`pet-usage-bar-${bar.day}-${seg.source}`}
+              >
+                <title>{`${bar.day} · ${SOURCE_LABELS[seg.source] || seg.source}: ${seg.calls}`}</title>
+              </rect>
+            )),
+          )}
+          {bars.length > 0 && (
+            <>
+              <text
+                x={PAD_X}
+                y={PAD_Y - 2}
+                fill="var(--ink3)"
+                fontSize="10"
+                fontFamily="var(--mono)"
+              >
+                {bars[0].day}
+              </text>
+              <text
+                x={W - PAD_X}
+                y={PAD_Y - 2}
+                fill="var(--ink3)"
+                fontSize="10"
+                textAnchor="end"
+                fontFamily="var(--mono)"
+              >
+                {bars[bars.length - 1].day}
+              </text>
+            </>
+          )}
+        </svg>
+      </div>
+    </section>
   );
 }
 
@@ -203,75 +232,77 @@ function ModePieChart({ items }) {
   );
   if (slices.length === 0) {
     return (
-      <div data-testid="pet-usage-pie-empty" style={{ color: 'var(--fg-4)', fontSize: 12, padding: '8px 0' }}>
-        暂无模式分布。
-      </div>
+      <section className="a-panel" data-testid="pet-usage-pie-empty">
+        <div className="a-panel-head"><b>按模式分布</b></div>
+        <div className="a-empty">暂无模式分布。</div>
+      </section>
     );
   }
   const total = modes.reduce((a, m) => a + m.calls, 0);
   return (
-    <div data-testid="pet-usage-pie">
-      <div style={{ fontSize: 11, color: 'var(--fg-3)', marginBottom: 6 }}>按模式分布</div>
-      <svg
-        viewBox={`0 0 ${SIZE} ${SIZE}`}
-        width={SIZE}
-        height={SIZE}
-        role="img"
-        aria-label={`pet usage by mode (${modes.length} modes)`}
-      >
-        {slices.map((s) => (
-          <path
-            key={s.mode}
-            d={s.path}
-            fill={s.color}
-            opacity={0.85}
-            stroke="var(--bg-2)"
-            strokeWidth="1"
-            data-testid={`pet-usage-pie-slice-${s.mode}`}
-          >
-            <title>{`${s.mode}: ${s.calls} (${(s.frac * 100).toFixed(1)}%)`}</title>
-          </path>
-        ))}
-        <text
-          x={SIZE / 2}
-          y={SIZE / 2}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill="var(--fg-3)"
-          fontSize="11"
-          fontFamily="'JetBrains Mono', ui-monospace, monospace"
+    <section className="a-panel" data-testid="pet-usage-pie">
+      <div className="a-panel-head">
+        <b>按模式分布</b>
+        <span className="a-muted"><span className="a-num">{total.toLocaleString()}</span> 次</span>
+      </div>
+      <div className="a-panel-body">
+        <svg
+          viewBox={`0 0 ${SIZE} ${SIZE}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+          role="img"
+          aria-label={`pet usage by mode (${modes.length} modes)`}
         >
-          {total.toLocaleString()}
-        </text>
-      </svg>
-      <ul
-        data-testid="pet-usage-pie-legend"
-        style={{
-          listStyle: 'none', padding: 0, margin: '6px 0 0',
-          display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11,
-        }}
-      >
-        {modes.map((m) => (
-          <li
-            key={m.mode}
-            data-testid={`pet-usage-pie-legend-${m.mode}`}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--fg-2)' }}
+          {slices.map((s) => (
+            <path
+              key={s.mode}
+              d={s.path}
+              fill={s.color}
+              opacity={0.85}
+              stroke="var(--bg1)"
+              strokeWidth="1"
+              data-testid={`pet-usage-pie-slice-${s.mode}`}
+            >
+              <title>{`${s.mode}: ${s.calls} (${(s.frac * 100).toFixed(1)}%)`}</title>
+            </path>
+          ))}
+          <text
+            x={SIZE / 2}
+            y={SIZE / 2}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="var(--ink2)"
+            fontSize="11"
+            fontFamily="var(--mono)"
           >
-            <span
-              aria-hidden="true"
-              style={{
-                width: 8, height: 8, borderRadius: 1, background: m.color,
-                flexShrink: 0,
-              }}
-            />
-            <span style={{ flex: 1, fontFamily: 'JetBrains Mono, monospace' }}>{m.mode}</span>
-            <span style={{ color: 'var(--fg-4)', fontVariantNumeric: 'tabular-nums' }}>
-              {m.calls}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+            {total.toLocaleString()}
+          </text>
+        </svg>
+        <ul
+          data-testid="pet-usage-pie-legend"
+          style={{
+            listStyle: 'none', padding: 0, margin: '10px 0 0',
+            display: 'flex', flexDirection: 'column', gap: 5,
+          }}
+        >
+          {modes.map((m) => (
+            <li
+              key={m.mode}
+              data-testid={`pet-usage-pie-legend-${m.mode}`}
+              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 8, height: 8, borderRadius: 2, background: m.color, flexShrink: 0,
+                }}
+              />
+              <span className="a-num" style={{ flex: 1 }}>{m.mode}</span>
+              <span className="a-num" style={{ color: 'var(--ink3)' }}>{m.calls}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }
 
@@ -294,57 +325,62 @@ function CostChart({ items, rates }) {
 
   if (daily.length === 0 || total === 0) {
     return (
-      <div data-testid="pet-usage-cost-empty" style={{ color: 'var(--fg-4)', fontSize: 12, padding: '8px 0' }}>
-        暂无估算成本（缓存或降级调用计为 $0）。
-      </div>
+      <section className="a-panel" data-testid="pet-usage-cost-empty">
+        <div className="a-panel-head"><b>估算成本</b></div>
+        <div className="a-empty">暂无估算成本（缓存或降级调用计为 $0）。</div>
+      </section>
     );
   }
 
   return (
-    <div data-testid="pet-usage-cost" style={{ marginTop: 12 }}>
-      <div style={{
-        display: 'flex', alignItems: 'baseline', gap: 8,
-        fontSize: 11, color: 'var(--fg-3)', marginBottom: 6,
-      }}>
-        <span>窗口估算成本</span>
-        <strong
-          data-testid="pet-usage-cost-total"
-          style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--accent)' }}
-        >{formatUSD(total)}</strong>
-        <span style={{ color: 'var(--fg-4)' }}>· {daily.length} 天 · 按提供商 $/M token 估算</span>
+    <section className="a-panel" data-testid="pet-usage-cost">
+      <div className="a-panel-head">
+        <b>估算成本</b>
+        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <strong
+            data-testid="pet-usage-cost-total"
+            className="a-num"
+            style={{ color: 'var(--acc)' }}
+          >{formatUSD(total)}</strong>
+          <span className="a-muted">
+            <span className="a-num">{daily.length}</span> 天 · 按提供商 $/M token 估算
+          </span>
+        </span>
       </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        style={{ width: '100%', height: 'auto', display: 'block' }}
-        role="img"
-        aria-label={`pet usage estimated cost across ${daily.length} days`}
-      >
-        <line
-          x1={PAD_X} x2={W - PAD_X}
-          y1={H - PAD_Y} y2={H - PAD_Y}
-          stroke="var(--line)" strokeWidth="1"
-        />
-        <polyline
-          points={line.points}
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth="1.5"
-          data-testid="pet-usage-cost-line"
-        />
-        {line.dots.map((d) => (
-          <circle
-            key={d.day}
-            cx={d.cx}
-            cy={d.cy}
-            r="2.5"
-            fill="var(--accent)"
-            data-testid={`pet-usage-cost-dot-${d.day}`}
-          >
-            <title>{`${d.day}: ${formatUSD(d.cost)}`}</title>
-          </circle>
-        ))}
-      </svg>
-    </div>
+      <div className="a-panel-body">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+          role="img"
+          aria-label={`pet usage estimated cost across ${daily.length} days`}
+        >
+          <line
+            x1={PAD_X} x2={W - PAD_X}
+            y1={H - PAD_Y} y2={H - PAD_Y}
+            stroke="var(--line)" strokeWidth="1"
+          />
+          <polyline
+            points={line.points}
+            fill="none"
+            stroke="var(--acc)"
+            strokeWidth="1.5"
+            data-testid="pet-usage-cost-line"
+          />
+          {line.dots.map((d) => (
+            <circle
+              key={d.day}
+              cx={d.cx}
+              cy={d.cy}
+              r="2.5"
+              fill="var(--acc)"
+              data-testid={`pet-usage-cost-dot-${d.day}`}
+            >
+              <title>{`${d.day}: ${formatUSD(d.cost)}`}</title>
+            </circle>
+          ))}
+        </svg>
+      </div>
+    </section>
   );
 }
 
@@ -403,85 +439,90 @@ function CostRatesEditor({ rates, onChanged }) {
   }
 
   return (
-    <div data-testid="pet-cost-rates-editor" style={{ marginTop: 12 }}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        data-testid="pet-cost-rates-toggle"
-        aria-expanded={open}
-        style={{ fontSize: 11, color: 'var(--fg-3)' }}
-      >{open ? '收起' : '⚙ 设置成本费率'}</button>
+    <section className="a-panel" data-testid="pet-cost-rates-editor">
+      <div className="a-panel-head">
+        <b>成本费率</b>
+        <button
+          type="button"
+          className="a-btn sm"
+          onClick={() => setOpen(!open)}
+          data-testid="pet-cost-rates-toggle"
+          aria-expanded={open}
+        >{open ? '收起' : '设置费率'}</button>
+      </div>
 
       {open && (
-        <div
-          data-testid="pet-cost-rates-panel"
-          style={{
-            marginTop: 8, padding: '10px 12px',
-            border: '1px dashed var(--line)', borderRadius: 4,
-            background: 'var(--bg)',
-          }}
-        >
-          <div style={{ fontSize: 11, color: 'var(--fg-3)', marginBottom: 8 }}>
-            按 USD / 1M tokens 设置每个 provider 的输入价 / 输出价。未配置 API key 的 provider 无法设置费率（404）。
-          </div>
+        <div className="a-panel-body" data-testid="pet-cost-rates-panel">
+          <p className="a-muted" style={{ margin: '0 0 12px' }}>
+            按 USD / 1M tokens 设置每个提供商的输入价与输出价。未配置 API key 的提供商无法设置费率（404）。
+          </p>
           {error && (
-            <div data-testid="pet-cost-rates-error" style={{
-              fontSize: 11, color: 'var(--danger)', marginBottom: 8,
-            }} role="alert">{error}</div>
+            <div
+              className="a-error"
+              role="alert"
+              data-testid="pet-cost-rates-error"
+              style={{ marginBottom: 12 }}
+            >{error}</div>
           )}
-          <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left', color: 'var(--fg-4)', fontSize: 10 }}>provider</th>
-                <th style={{ textAlign: 'right', color: 'var(--fg-4)', fontSize: 10 }}>输入 $/M</th>
-                <th style={{ textAlign: 'right', color: 'var(--fg-4)', fontSize: 10 }}>输出 $/M</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {RATES_PROVIDERS.map((p) => {
-                const isDirty = Boolean(draft[p]);
-                return (
-                  <tr key={p} data-testid={`pet-cost-rate-row-${p}`}>
-                    <td><code>{p}</code></td>
-                    <td style={{ textAlign: 'right' }}>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        value={valueFor(p, 'in_per_m')}
-                        onChange={(e) => setField(p, 'in_per_m', e.target.value)}
-                        data-testid={`pet-cost-rate-in-${p}`}
-                        style={{ width: 80, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        value={valueFor(p, 'out_per_m')}
-                        onChange={(e) => setField(p, 'out_per_m', e.target.value)}
-                        data-testid={`pet-cost-rate-out-${p}`}
-                        style={{ width: 80, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        disabled={!isDirty || savingFor === p}
-                        onClick={() => saveOne(p)}
-                        data-testid={`pet-cost-rate-save-${p}`}
-                        className="primary"
-                      >{savingFor === p ? 'saving…' : '保存'}</button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="a-table">
+              <thead>
+                <tr>
+                  <th>提供商</th>
+                  <th className="c-num">输入 $/M</th>
+                  <th className="c-num">输出 $/M</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {RATES_PROVIDERS.map((p) => {
+                  const isDirty = Boolean(draft[p]);
+                  return (
+                    <tr key={p} data-testid={`pet-cost-rate-row-${p}`}>
+                      <td><span className="a-num">{p}</span></td>
+                      <td className="c-num">
+                        <input
+                          type="number"
+                          className="a-input mono"
+                          step="0.01"
+                          min={0}
+                          value={valueFor(p, 'in_per_m')}
+                          onChange={(e) => setField(p, 'in_per_m', e.target.value)}
+                          aria-label={`${p} 输入价`}
+                          data-testid={`pet-cost-rate-in-${p}`}
+                          style={{ width: 92, textAlign: 'right' }}
+                        />
+                      </td>
+                      <td className="c-num">
+                        <input
+                          type="number"
+                          className="a-input mono"
+                          step="0.01"
+                          min={0}
+                          value={valueFor(p, 'out_per_m')}
+                          onChange={(e) => setField(p, 'out_per_m', e.target.value)}
+                          aria-label={`${p} 输出价`}
+                          data-testid={`pet-cost-rate-out-${p}`}
+                          style={{ width: 92, textAlign: 'right' }}
+                        />
+                      </td>
+                      <td className="c-num">
+                        <button
+                          type="button"
+                          className="a-btn sm primary"
+                          disabled={!isDirty || savingFor === p}
+                          onClick={() => saveOne(p)}
+                          data-testid={`pet-cost-rate-save-${p}`}
+                        >{savingFor === p ? '保存中…' : '保存'}</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

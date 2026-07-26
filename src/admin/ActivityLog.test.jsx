@@ -75,7 +75,7 @@ describe('ActivityLog page', () => {
   it('shows empty state when no items', async () => {
     activityApi.list.mockResolvedValueOnce([]);
     renderPage();
-    await waitFor(() => screen.getByText('[ 暂无事件 ]'));
+    await waitFor(() => screen.getByText('暂无事件'));
   });
 
   it('paginates via 加载更多 when result is full page', async () => {

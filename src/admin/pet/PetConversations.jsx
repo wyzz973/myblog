@@ -46,57 +46,52 @@ export default function PetConversations() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [species, hashQuery]);
 
+  const filtered = Boolean(species || hashQuery.trim());
+
   return (
-    <div className="form pad">
-      <p className="hint">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <p className="a-muted" style={{ margin: 0 }}>
         按访客聚合宠物助手对话，点击任一行查看完整消息时间线。
       </p>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <label>
-          物种：&nbsp;
-          <input
-            type="text"
-            value={species}
-            placeholder="任意"
-            onChange={(e) => setSpecies(e.target.value)}
-            style={{ width: 120 }}
-          />
-        </label>
-        <label>
-          访客哈希前缀：&nbsp;
+
+      <div className="a-toolbar" style={{ marginBottom: 0 }}>
+        <label className="a-muted" htmlFor="conv-species">物种</label>
+        <input
+          id="conv-species"
+          type="text"
+          className="a-input mono"
+          value={species}
+          placeholder="任意"
+          onChange={(e) => setSpecies(e.target.value)}
+          style={{ width: 130 }}
+        />
+        <span className="a-search">
           <input
             type="search"
             value={hashQuery}
-            placeholder="如 388cd0b07caa"
+            placeholder="访客哈希前缀，如 388cd0b07caa"
             onChange={(e) => setHashQuery(e.target.value)}
-            style={{ width: 200 }}
+            aria-label="访客哈希前缀"
             data-testid="conv-search"
           />
-        </label>
+        </span>
         {hashQuery && (
           <button
             type="button"
+            className="a-btn sm"
             onClick={() => setHashQuery('')}
             data-testid="conv-search-clear"
           >清除</button>
         )}
       </div>
-      {error && <div className="err">{error}</div>}
-      {loading && items.length === 0 && <div className="hint">加载中...</div>}
+
+      {error && <div className="a-error" role="alert">{error}</div>}
+
+      {loading && items.length === 0 && <div className="a-empty">加载中…</div>}
+
       {!loading && !error && items.length === 0 && (
-        <div
-          className="hint"
-          data-testid="conv-empty"
-          style={{
-            padding: '32px 16px',
-            border: '1px dashed var(--line-2)',
-            borderRadius: 6,
-            textAlign: 'center',
-            color: 'var(--fg-3)',
-            lineHeight: 1.6,
-          }}
-        >
-          {(species || hashQuery.trim())
+        <div className="a-empty" data-testid="conv-empty">
+          {filtered
             ? '当前筛选下没有匹配的对话。换个物种或访客哈希前缀再试。'
             : (
               <>
@@ -107,27 +102,61 @@ export default function PetConversations() {
             )}
         </div>
       )}
-      <div>
-        {items.map((it) => (
-          <Link
-            key={it.visitor_hash}
-            to={`/admin/pet/conversations/${it.visitor_hash}`}
-            className="conv-row"
-          >
-            <div className="conv-row-head">
-              <span className="conv-vh">{it.visitor_hash.slice(0, 12)}…</span>
-              <span className="conv-species">{it.species}</span>
-              <span className="conv-count">{it.message_count} 条消息</span>
-              <span className="conv-when">{ago(it.last_msg_at)}</span>
-            </div>
-            <div className="conv-preview">{it.last_reply_preview}</div>
-          </Link>
-        ))}
-      </div>
+
+      {items.length > 0 && (
+        <section className="a-panel">
+          <div className="a-panel-head">
+            <b>对话列表</b>
+            <span className="a-muted">
+              <span className="a-num">{items.length}</span> 位访客
+            </span>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="a-table">
+              <thead>
+                <tr>
+                  <th>访客 · 最近回复</th>
+                  <th>物种</th>
+                  <th className="c-num">消息</th>
+                  <th className="c-num">最近</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((it) => (
+                  <tr key={it.visitor_hash} data-testid={`conv-row-${it.visitor_hash}`}>
+                    <td className="t-title">
+                      <Link
+                        to={`/admin/pet/conversations/${it.visitor_hash}`}
+                        style={{ color: 'inherit', textDecoration: 'none', display: 'block' }}
+                      >
+                        <b className="a-num">{it.visitor_hash.slice(0, 12)}…</b>
+                        <span>{it.last_reply_preview}</span>
+                      </Link>
+                    </td>
+                    <td>{it.species}</td>
+                    <td className="c-num"><span className="a-num">{it.message_count}</span></td>
+                    <td className="c-num">
+                      <span className="a-num">{ago(it.last_msg_at)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {hasMore && (
-        <button type="button" onClick={() => loadPage(false)} disabled={loading}>
-          {loading ? '加载中...' : '加载更多'}
-        </button>
+        <div>
+          <button
+            type="button"
+            className="a-btn"
+            onClick={() => loadPage(false)}
+            disabled={loading}
+          >
+            {loading ? '加载中…' : '加载更多'}
+          </button>
+        </div>
       )}
     </div>
   );

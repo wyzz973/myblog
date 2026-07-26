@@ -147,58 +147,61 @@ export default function Now() {
 
   return (
     <div>
-      <header style={styles.header}>
-        <SectionHead
-          n="02"
-          title="./now"
-          count={rows ? `${rows.length} 条` : undefined}
-          lead="你当下在做的事 — 当前条目展示在 /now 页"
-        />
-      </header>
+      <SectionHead
+        n="02"
+        title="近况"
+        count={rows ? `${rows.length} 条` : undefined}
+        lead="你当下在做的事 —— 标为「当前」的那条展示在 /now 页。"
+      />
 
-      <form style={styles.composer} onSubmit={submitDraft}>
-        <div style={styles.composerTitle}>+ new entry</div>
-        <textarea
-          style={styles.bodyArea}
-          placeholder="body (markdown)…"
-          value={draft.body_md}
-          onChange={(e) => setDraft({ ...draft, body_md: e.target.value })}
-          required
-          maxLength={5000}
-        />
-        <div style={styles.metaGrid}>
-          <input
-            style={styles.input}
-            placeholder="listening (e.g. artist — track)"
-            value={draft.listening}
-            onChange={(e) => setDraft({ ...draft, listening: e.target.value })}
-            maxLength={256}
+      <form className="a-panel" style={{ marginBottom: 18 }} onSubmit={submitDraft}>
+        <div className="a-panel-head"><b>写一条近况</b></div>
+        <div className="a-panel-body">
+          <textarea
+            className="a-textarea"
+            placeholder="正文(支持 Markdown)…"
+            aria-label="近况正文"
+            value={draft.body_md}
+            onChange={(e) => setDraft({ ...draft, body_md: e.target.value })}
+            required
+            maxLength={5000}
           />
-          <input
-            style={styles.input}
-            placeholder="reading (e.g. book title)"
-            value={draft.reading}
-            onChange={(e) => setDraft({ ...draft, reading: e.target.value })}
-            maxLength={256}
-          />
-          <label style={styles.toggleWrap}>
-            <Toggle
-              on={draft.is_current}
-              onChange={(v) => setDraft({ ...draft, is_current: v })}
+          <div style={styles.metaGrid}>
+            <input
+              className="a-input"
+              placeholder="在听(例:歌手 —— 曲名)"
+              aria-label="在听"
+              value={draft.listening}
+              onChange={(e) => setDraft({ ...draft, listening: e.target.value })}
+              maxLength={256}
             />
-            <span style={styles.toggleLabel}>set as current</span>
-          </label>
-          <button type="submit" style={styles.primaryBtn} disabled={creating}>
-            {creating ? 'posting…' : 'post'}
-          </button>
+            <input
+              className="a-input"
+              placeholder="在读(例:书名)"
+              aria-label="在读"
+              value={draft.reading}
+              onChange={(e) => setDraft({ ...draft, reading: e.target.value })}
+              maxLength={256}
+            />
+            <label style={styles.toggleWrap}>
+              <Toggle
+                on={draft.is_current}
+                onChange={(v) => setDraft({ ...draft, is_current: v })}
+              />
+              <span className="a-muted">设为当前</span>
+            </label>
+            <button type="submit" className="a-btn primary" disabled={creating}>
+              {creating ? '发布中…' : '发布'}
+            </button>
+          </div>
         </div>
       </form>
 
-      {loading && <div style={styles.muted}>loading entries…</div>}
-      {error && <div style={styles.error}>error: {error}</div>}
+      {loading && <div className="a-muted">加载中…</div>}
+      {error && <div className="a-error">{error}</div>}
 
       {!loading && !error && rows && rows.length === 0 && (
-        <div style={styles.empty}>no entries yet — post the first one</div>
+        <div className="a-panel"><div className="a-empty">还没有近况 —— 发布第一条吧</div></div>
       )}
 
       {!loading && !error && rows && rows.length > 0 && (
@@ -210,19 +213,17 @@ export default function Now() {
             return (
               <article
                 key={row.id}
-                style={{
-                  ...styles.card,
-                  ...(row.is_current ? styles.cardCurrent : null),
-                }}
+                className="a-panel"
+                style={row.is_current ? styles.panelCurrent : null}
               >
-                <div style={styles.cardHead}>
-                  <span style={styles.cardDate}>
-                    {formatDate(row.created_at)}
-                  </span>
-                  {row.is_current && (
-                    <span style={styles.currentBadge}>current</span>
-                  )}
-                  <span style={styles.cardId}>#{row.id}</span>
+                <div className="a-panel-head">
+                  <b style={styles.headMeta}>
+                    <span className="a-num">{formatDate(row.created_at)}</span>
+                    {row.is_current && (
+                      <span className="a-pill ok"><i />当前</span>
+                    )}
+                    <span className="a-num">#{row.id}</span>
+                  </b>
                   <div style={styles.cardActions}>
                     <label style={styles.toggleWrap}>
                       <Toggle
@@ -230,27 +231,22 @@ export default function Now() {
                         onChange={() => toggleCurrent(row)}
                         disabled={busy}
                       />
-                      <span style={styles.toggleLabel}>current</span>
+                      <span className="a-muted">当前</span>
                     </label>
                     <button
                       type="button"
-                      style={
-                        dirty ? styles.primaryBtnSmall : styles.btnSmallDisabled
-                      }
+                      className={`a-btn sm${dirty ? ' primary' : ''}`}
                       onClick={() => saveRow(row)}
                       disabled={!dirty || busy}
                     >
-                      {busy ? '…' : 'save'}
+                      {busy ? '…' : '保存'}
                     </button>
                     <button
                       type="button"
-                      style={
-                        previewOpen[row.id]
-                          ? styles.primaryBtnSmall
-                          : styles.btnSmallDisabled
-                      }
+                      className={`a-btn sm${previewOpen[row.id] ? ' primary' : ''}`}
                       onClick={() => togglePreview(row.id)}
                       disabled={busy}
+                      aria-pressed={!!previewOpen[row.id]}
                       data-testid={`now-preview-${row.id}`}
                       data-active={previewOpen[row.id] ? 'true' : undefined}
                     >
@@ -258,61 +254,65 @@ export default function Now() {
                     </button>
                     <button
                       type="button"
-                      style={styles.dangerBtnSmall}
+                      className="a-btn sm danger"
                       onClick={() => deleteRow(row)}
                       disabled={busy}
                     >
-                      del
+                      删除
                     </button>
                   </div>
                 </div>
-                {previewOpen[row.id] ? (
-                  <div
-                    style={styles.previewBox}
-                    data-testid={`now-preview-body-${row.id}`}
-                  >
+                <div className="a-panel-body">
+                  {previewOpen[row.id] ? (
                     <div
-                      className="reader-md"
-                      dangerouslySetInnerHTML={{
-                        __html:
-                          renderNowMarkdown(merged.body_md) ||
-                          '<p style="color:var(--fg-4)">（空）</p>',
-                      }}
+                      style={styles.previewBox}
+                      data-testid={`now-preview-body-${row.id}`}
+                    >
+                      <div
+                        className="reader-md"
+                        dangerouslySetInnerHTML={{
+                          __html:
+                            renderNowMarkdown(merged.body_md) ||
+                            '<p>(空)</p>',
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <textarea
+                      className="a-textarea"
+                      style={{ minHeight: 60 }}
+                      value={merged.body_md}
+                      aria-label={`第 ${row.id} 条近况正文`}
+                      onChange={(e) =>
+                        bufferEdit(row.id, 'body_md', e.target.value)
+                      }
+                      maxLength={5000}
                     />
+                  )}
+                  <div style={styles.metaInline}>
+                    <label className="a-field" style={{ marginBottom: 0 }}>
+                      <span className="a-muted">在听</span>
+                      <input
+                        className="a-input"
+                        value={merged.listening ?? ''}
+                        onChange={(e) =>
+                          bufferEdit(row.id, 'listening', e.target.value)
+                        }
+                        maxLength={256}
+                      />
+                    </label>
+                    <label className="a-field" style={{ marginBottom: 0 }}>
+                      <span className="a-muted">在读</span>
+                      <input
+                        className="a-input"
+                        value={merged.reading ?? ''}
+                        onChange={(e) =>
+                          bufferEdit(row.id, 'reading', e.target.value)
+                        }
+                        maxLength={256}
+                      />
+                    </label>
                   </div>
-                ) : (
-                  <textarea
-                    style={styles.bodyEditor}
-                    value={merged.body_md}
-                    onChange={(e) =>
-                      bufferEdit(row.id, 'body_md', e.target.value)
-                    }
-                    maxLength={5000}
-                  />
-                )}
-                <div style={styles.metaInline}>
-                  <label style={styles.metaItem}>
-                    <span style={styles.metaLabel}>listening</span>
-                    <input
-                      style={styles.metaInput}
-                      value={merged.listening ?? ''}
-                      onChange={(e) =>
-                        bufferEdit(row.id, 'listening', e.target.value)
-                      }
-                      maxLength={256}
-                    />
-                  </label>
-                  <label style={styles.metaItem}>
-                    <span style={styles.metaLabel}>reading</span>
-                    <input
-                      style={styles.metaInput}
-                      value={merged.reading ?? ''}
-                      onChange={(e) =>
-                        bufferEdit(row.id, 'reading', e.target.value)
-                      }
-                      maxLength={256}
-                    />
-                  </label>
                 </div>
               </article>
             );
@@ -361,220 +361,39 @@ function Toggle({ on, onChange, disabled }) {
   );
 }
 
+// 布局 + 开关 + 「当前」条目的高亮描边(其余一律走 admin.css 类)。
 const styles = {
-  header: { marginBottom: 18 },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  muted: { color: 'var(--fg-3)', fontSize: 12 },
-  empty: {
-    border: '1px dashed var(--line-2)',
-    padding: '20px',
-    borderRadius: 6,
-    color: 'var(--fg-3)',
-    textAlign: 'center',
-    fontSize: 12,
-  },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-  },
-  composer: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '12px 14px',
-    marginBottom: 18,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-  },
-  composerTitle: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  bodyArea: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    minHeight: 80,
-    resize: 'vertical',
-  },
   metaGrid: {
     display: 'grid',
-    // auto-fit 让移动端 listening / reading / toggle / post 自然堆叠。
+    // auto-fit 让移动端 在听 / 在读 / 开关 / 发布 自然堆叠。
     gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
     gap: 8,
     alignItems: 'center',
-  },
-  input: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    minWidth: 0,
-    boxSizing: 'border-box',
+    marginTop: 10,
   },
   toggleWrap: { display: 'flex', alignItems: 'center', gap: 6 },
-  toggleLabel: { fontSize: 11, color: 'var(--fg-3)' },
-  primaryBtn: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '8px 14px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontFamily: 'inherit',
-  },
-  primaryBtnSmall: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '4px 10px',
-    border: 0,
-    borderRadius: 3,
-    cursor: 'pointer',
-    fontSize: 11,
-    fontFamily: 'inherit',
-  },
-  btnSmallDisabled: {
-    background: 'transparent',
-    color: 'var(--fg-4)',
-    padding: '4px 10px',
-    border: '1px solid var(--line-2)',
-    borderRadius: 3,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'not-allowed',
-  },
-  dangerBtnSmall: {
-    background: 'transparent',
-    color: 'var(--danger)',
-    padding: '4px 8px',
-    border: '1px solid var(--danger)',
-    borderRadius: 3,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-  },
   timeline: { display: 'flex', flexDirection: 'column', gap: 12 },
-  card: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '12px 14px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-  },
-  cardCurrent: {
-    border: '1px solid color-mix(in oklab, var(--accent) 50%, transparent)',
-    boxShadow:
-      '0 0 0 1px color-mix(in oklab, var(--accent) 25%, transparent) inset',
-  },
-  cardHead: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    fontSize: 11,
-  },
-  cardDate: {
-    color: 'var(--fg-2)',
-    fontVariantNumeric: 'tabular-nums',
-  },
-  cardId: { color: 'var(--fg-4)' },
-  currentBadge: {
-    fontSize: 9,
-    color: '#0a0b0d',
-    background: 'var(--accent)',
-    padding: '1px 6px',
-    borderRadius: 3,
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
-    fontWeight: 600,
-  },
-  cardActions: {
-    marginLeft: 'auto',
-    display: 'flex',
-    gap: 8,
-    alignItems: 'center',
-  },
+  panelCurrent: { borderColor: 'var(--acc)' },
+  headMeta: { display: 'flex', alignItems: 'center', gap: 10 },
+  cardActions: { display: 'flex', gap: 8, alignItems: 'center' },
   previewBox: {
-    background: 'var(--bg)',
-    border: '1px dashed var(--line-2)',
+    border: '1px dashed var(--line2)',
+    borderRadius: 7,
     padding: '8px 12px',
-    fontSize: 13,
-    borderRadius: 4,
     minHeight: 60,
-    color: 'var(--fg-2)',
     lineHeight: 1.6,
-  },
-  previewMuted: { color: 'var(--fg-4)', fontSize: 12 },
-  previewError: {
-    color: 'var(--danger, #c44)',
-    fontSize: 12,
-    border: '1px solid var(--danger, #c44)',
-    padding: '6px 10px',
-    borderRadius: 4,
-  },
-  bodyEditor: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    minHeight: 60,
-    resize: 'vertical',
-    width: '100%',
-    boxSizing: 'border-box',
   },
   metaInline: {
     display: 'grid',
     // 桌面 2 列；移动 viewport <440px 时自动塞 1 列。auto-fit 是关键。
     gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
     gap: 8,
-  },
-  metaItem: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 },
-  metaLabel: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  metaInput: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '6px 8px',
-    fontFamily: 'inherit',
-    fontSize: 11,
-    borderRadius: 3,
-    outline: 'none',
-    minWidth: 0,
-    boxSizing: 'border-box',
+    marginTop: 10,
   },
   switch: {
     width: 32,
     height: 18,
-    border: '1px solid var(--line-2)',
+    border: '1px solid var(--line2)',
     borderRadius: 999,
     padding: 1,
     cursor: 'pointer',
@@ -582,20 +401,14 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
   },
-  switchOff: { background: 'var(--bg)' },
-  switchOn: {
-    background: 'color-mix(in oklab, var(--accent) 50%, transparent)',
-    borderColor: 'var(--accent)',
-  },
+  switchOff: { background: 'var(--bg0)' },
+  switchOn: { background: 'var(--acc-dim)', borderColor: 'var(--acc)' },
   switchKnob: {
     width: 12,
     height: 12,
-    background: 'var(--fg-3)',
+    background: 'var(--ink3)',
     borderRadius: 999,
     transition: 'transform 0.15s ease, background 0.15s ease',
   },
-  switchKnobOn: {
-    transform: 'translateX(14px)',
-    background: 'var(--accent)',
-  },
+  switchKnobOn: { transform: 'translateX(14px)', background: 'var(--acc)' },
 };

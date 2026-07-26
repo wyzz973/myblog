@@ -65,10 +65,10 @@ describe('Login 2FA flow', () => {
     renderApp();
     fillCreds();
     await screen.findByTestId('tfa-form');
-    expect(screen.getByText(/two-factor/i)).toBeInTheDocument();
+    expect(screen.getByText('两步验证')).toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText('••••••'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: /verify/i }));
+    fireEvent.click(screen.getByRole('button', { name: '验证' }));
 
     await waitFor(() => expect(apiAdmin.verifyTfa).toHaveBeenCalledWith('ch_abc', '123456'));
     await waitFor(() => expect(screen.getByText('DASH')).toBeInTheDocument());
@@ -81,8 +81,8 @@ describe('Login 2FA flow', () => {
     await screen.findByTestId('tfa-form');
 
     fireEvent.change(screen.getByPlaceholderText('••••••'), { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: /verify/i }));
-    expect(screen.getByText(/6 digits/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '验证' }));
+    expect(screen.getByText(/6 位数字/)).toBeInTheDocument();
     expect(apiAdmin.verifyTfa).not.toHaveBeenCalled();
   });
 
@@ -93,11 +93,11 @@ describe('Login 2FA flow', () => {
     fillCreds();
     await screen.findByTestId('tfa-form');
 
-    fireEvent.click(screen.getByRole('button', { name: /use recovery code/i }));
+    fireEvent.click(screen.getByRole('button', { name: '改用恢复码' }));
     fireEvent.change(screen.getByPlaceholderText('abcd-efgh'), {
       target: { value: 'a1b2-c3d4' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /verify/i }));
+    fireEvent.click(screen.getByRole('button', { name: '验证' }));
     await waitFor(() => expect(apiAdmin.verifyTfa).toHaveBeenCalledWith('ch_abc', 'a1b2-c3d4'));
   });
 
@@ -107,7 +107,7 @@ describe('Login 2FA flow', () => {
     fillCreds();
     await screen.findByTestId('tfa-form');
 
-    fireEvent.click(screen.getByRole('button', { name: /back/i }));
+    fireEvent.click(screen.getByRole('button', { name: '← 返回' }));
     expect(screen.queryByTestId('tfa-form')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument();
   });

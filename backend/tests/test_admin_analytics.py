@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.db import AsyncSessionLocal
-from app.models import HitDaily, HitEvent, Post, Tag
+from app.models import HitDaily, HitEvent, PetMessage, Post, Tag
 
 EMAIL = "hi@wangyang.dev"
 PASS = "changeme"
@@ -24,13 +24,22 @@ async def admin_token(client):
     return r.json()["access"]
 
 
-@pytest.fixture
-async def clean_analytics():
-    yield
+async def _wipe_analytics():
     async with AsyncSessionLocal() as s:
         await s.execute(delete(HitEvent))
         await s.execute(delete(HitDaily))
+        # Dashboard's pet KPI reads pet_messages; earlier-run pet test
+        # modules leave rows behind, so clean them too or the
+        # "empty returns zeros" assertions flake on full-suite runs.
+        await s.execute(delete(PetMessage))
         await s.commit()
+
+
+@pytest.fixture
+async def clean_analytics():
+    await _wipe_analytics()  # leftovers from other modules
+    yield
+    await _wipe_analytics()
 
 
 async def test_dashboard_unauthenticated_401(client, clean_analytics):

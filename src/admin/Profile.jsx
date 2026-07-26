@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiProfile } from '../api/profile.js';
 import { mediaUrl } from '../api/media.js';
+import SectionHead from './ui/SectionHead.jsx';
 
 // Field set per backend `ProfileIn` (routers/admin/site.py). The admin
 // /profile endpoint manages the *author* identity (display name, bio,
@@ -109,98 +110,102 @@ export default function Profile() {
       });
       setToast('已保存');
     } catch (err) {
-      setToast(`错误：${err?.detail || err.message}`);
+      setToast(`错误:${err?.detail || err.message}`);
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading) return <div style={styles.muted}>正在加载作者资料...</div>;
-  if (error) return <div style={styles.error}>错误：{error}</div>;
-  if (!draft) return <div style={styles.muted}>暂无数据</div>;
+  if (loading) return <div className="a-empty">正在加载作者资料…</div>;
+  if (error) return <div className="a-error">错误:{error}</div>;
+  if (!draft) return <div className="a-empty">暂无数据</div>;
 
   return (
     <div>
-      <header style={styles.header}>
-        <h1 style={styles.h1}>作者资料</h1>
-        <p style={styles.lead}>
-          管理读者可见的公开作者身份。账号邮箱和安全设置请在“系统设置”中维护。
-        </p>
-      </header>
+      <SectionHead
+        title="作者资料"
+        lead="管理读者可见的公开作者身份;账号邮箱和安全设置请在「设置」中维护。"
+      />
 
-      <form onSubmit={save} style={styles.panel}>
-        <div style={styles.panelHead}>
-          <span style={styles.panelTitle}>作者资料</span>
-          <span style={styles.panelHint}>PUT /profile</span>
+      <form onSubmit={save} className="a-panel" style={{ marginBottom: 16 }}>
+        <div className="a-panel-head">
+          <b>作者资料</b>
+          <span className="a-muted a-num">PUT /profile</span>
         </div>
-        <div style={styles.panelBody}>
-          <div style={styles.avatarRow}>
+        <div className="a-panel-body">
+          <div style={avatarRowStyle}>
             <AvatarPreview path={draft.avatar_path} />
-            <div style={styles.avatarActions}>
-              <button
-                type="button"
-                style={styles.btn}
-                onClick={() => setPickerOpen(true)}
-              >
-                从媒体库选择...
-              </button>
-              {draft.avatar_id != null && (
+            <div style={avatarActionsStyle}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  style={styles.btnGhostDanger}
-                  onClick={() => setDraft((d) => ({ ...d, avatar_id: null, avatar_path: null }))}
+                  className="a-btn"
+                  onClick={() => setPickerOpen(true)}
                 >
-                  移除头像
+                  从媒体库选择…
                 </button>
-              )}
-              <div style={styles.avatarPath}>
-                {draft.avatar_path || <span style={styles.dim}>未设置头像</span>}
+                {draft.avatar_id != null && (
+                  <button
+                    type="button"
+                    className="a-btn danger"
+                    onClick={() => setDraft((d) => ({ ...d, avatar_id: null, avatar_path: null }))}
+                  >
+                    移除头像
+                  </button>
+                )}
+              </div>
+              <div className="a-muted a-num" style={ellipsisStyle}>
+                {draft.avatar_path || <span className="a-muted">未设置头像</span>}
               </div>
             </div>
           </div>
 
-          <div style={styles.grid}>
+          <div style={gridStyle}>
             {TEXT_FIELDS.map((f) => (
-              <label key={f.key} style={styles.label}>
-                <span style={styles.labelText}>{f.label}</span>
+              <div key={f.key} className="a-field" style={{ marginBottom: 0 }}>
+                <label htmlFor={`profile-${f.key}`}>{f.label}</label>
                 <input
+                  id={`profile-${f.key}`}
+                  className="a-input"
                   type="text"
                   value={draft[f.key] ?? ''}
                   placeholder={f.placeholder}
                   onChange={(e) => setField(f.key, e.target.value)}
-                  style={styles.input}
                 />
-              </label>
+              </div>
             ))}
           </div>
 
-          <label style={styles.labelFull}>
-            <span style={styles.labelText}>简介</span>
+          <div className="a-field" style={{ marginTop: 14, marginBottom: 0 }}>
+            <label htmlFor="profile-bio">简介</label>
             <textarea
+              id="profile-bio"
+              className="a-textarea"
               rows={5}
               value={draft.bio ?? ''}
               onChange={(e) => setField('bio', e.target.value)}
-              style={styles.textarea}
               placeholder="用一小段文字介绍自己。"
             />
-          </label>
+          </div>
 
-          <StackChipsEditor
-            value={draft.stack_chips || []}
-            onChange={(next) => setField('stack_chips', next)}
-          />
+          <div style={{ marginTop: 14 }}>
+            <StackChipsEditor
+              value={draft.stack_chips || []}
+              onChange={(next) => setField('stack_chips', next)}
+            />
+          </div>
         </div>
-        <div style={styles.panelFoot}>
+        <div style={panelFootStyle}>
           <button
             type="submit"
-            style={styles.btnPrimary}
+            className="a-btn primary"
             disabled={saving || !dirty}
           >
-            {saving ? '保存中...' : '保存'}
+            {saving ? '保存中…' : '保存'}
           </button>
           <button
             type="button"
-            style={styles.btn}
+            className="a-btn"
             onClick={reset}
             disabled={saving || !dirty}
           >
@@ -209,12 +214,12 @@ export default function Profile() {
         </div>
       </form>
 
-      <section style={styles.panel}>
-        <div style={styles.panelHead}>
-          <span style={styles.panelTitle}>账号</span>
-          <span style={styles.panelHint}>GET /session · read-only</span>
+      <section className="a-panel">
+        <div className="a-panel-head">
+          <b>账号</b>
+          <span className="a-muted a-num">GET /session · 只读</span>
         </div>
-        <div style={styles.panelBody}>
+        <div className="a-panel-body">
           <Row label="邮箱" value={session?.email ?? '—'} />
           <Row
             label="两步验证"
@@ -226,8 +231,8 @@ export default function Profile() {
                 : '—'
             }
           />
-          <p style={styles.note}>
-            账号邮箱和密码变更请在“系统设置”中管理。
+          <p className="a-muted" style={{ margin: '10px 0 0' }}>
+            账号邮箱和密码变更请在「设置」中管理。
           </p>
         </div>
       </section>
@@ -243,19 +248,19 @@ export default function Profile() {
         />
       )}
 
-      {toast && <div style={styles.toast}>{toast}</div>}
+      {toast && <div className="a-panel" style={toastStyle}>{toast}</div>}
     </div>
   );
 }
 
 function AvatarPreview({ path }) {
   if (!path) {
-    return <div style={styles.avatarBox}><span style={styles.dim}>未设置头像</span></div>;
+    return <div style={avatarBoxStyle}><span className="a-muted">未设置头像</span></div>;
   }
   const url = /^https?:\/\//i.test(path) ? path : mediaUrl(path);
   return (
-    <div style={styles.avatarBox}>
-      <img src={url} alt="头像预览" style={styles.avatarImg} />
+    <div style={avatarBoxStyle}>
+      <img src={url} alt="头像预览" style={avatarImgStyle} />
     </div>
   );
 }
@@ -279,16 +284,17 @@ function StackChipsEditor({ value, onChange }) {
   }
 
   return (
-    <div style={styles.labelFull}>
-      <span style={styles.labelText}>技术标签</span>
-      <div style={styles.chipsWrap}>
+    <div className="a-field" style={{ marginBottom: 0 }}>
+      <label>技术标签</label>
+      <div style={chipsWrapStyle}>
         {value.map((chip, i) => (
-          <span key={`${chip}-${i}`} style={styles.chip}>
+          <span key={`${chip}-${i}`} className="a-pill ok">
             {chip}
             <button
               type="button"
               onClick={() => remove(i)}
-              style={styles.chipX}
+              className="a-btn ghost sm"
+              style={chipXStyle}
               aria-label={`移除 ${chip}`}
             >
               ×
@@ -296,13 +302,15 @@ function StackChipsEditor({ value, onChange }) {
           </span>
         ))}
         {value.length === 0 && (
-          <span style={styles.dim}>暂无标签</span>
+          <span className="a-muted">暂无标签</span>
         )}
       </div>
-      <div style={styles.chipAddRow}>
+      <div style={{ display: 'flex', gap: 8 }}>
         <input
           type="text"
+          className="a-input"
           value={draft}
+          style={{ flex: 1 }}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -311,9 +319,8 @@ function StackChipsEditor({ value, onChange }) {
             }
           }}
           placeholder="例如 typescript"
-          style={{ ...styles.input, flex: 1 }}
         />
-        <button type="button" onClick={add} style={styles.btn}>
+        <button type="button" onClick={add} className="a-btn">
           添加标签
         </button>
       </div>
@@ -343,26 +350,26 @@ function AvatarPicker({ current, onClose, onPick }) {
   }, []);
 
   return (
-    <div style={styles.modalShell} onClick={onClose}>
-      <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div style={styles.modalHead}>
-          <span style={styles.modalTitle}>选择头像</span>
-          <button type="button" onClick={onClose} style={styles.iconBtn}>
+    <div style={modalShellStyle} onClick={onClose}>
+      <div className="a-panel" style={modalStyle} onClick={(e) => e.stopPropagation()}>
+        <div className="a-panel-head">
+          <b>选择头像</b>
+          <button type="button" onClick={onClose} className="a-btn sm">
             关闭 ✕
           </button>
         </div>
-        <div style={styles.modalBody}>
+        <div className="a-panel-body" style={{ overflow: 'auto' }}>
           {items === null && !error && (
-            <div style={styles.muted}>正在加载图片...</div>
+            <div className="a-empty">正在加载图片…</div>
           )}
-          {error && <div style={styles.error}>错误：{error}</div>}
+          {error && <div className="a-error">错误:{error}</div>}
           {items && items.length === 0 && (
-            <div style={styles.muted}>
-              媒体库还没有图片，请先到“媒体库”上传一张。
+            <div className="a-empty">
+              媒体库还没有图片,请先到「媒体」上传一张。
             </div>
           )}
           {items && items.length > 0 && (
-            <div style={styles.pickerGrid}>
+            <div style={pickerGridStyle}>
               {items.map((m) => {
                 const active = m.id === current;
                 return (
@@ -370,22 +377,19 @@ function AvatarPicker({ current, onClose, onPick }) {
                     key={m.id}
                     type="button"
                     onClick={() => onPick(m)}
-                    style={{
-                      ...styles.pickerTile,
-                      ...(active ? styles.pickerTileActive : null),
-                    }}
+                    style={{ ...pickerTileStyle, ...(active ? pickerTileActiveStyle : null) }}
                     title={m.filename}
                   >
-                    <img src={mediaUrl(m)} alt={m.alt || m.filename} style={styles.pickerImg} />
+                    <img src={mediaUrl(m)} alt={m.alt || m.filename} style={pickerImgStyle} />
                   </button>
                 );
               })}
             </div>
           )}
         </div>
-        <div style={styles.modalFoot}>
+        <div style={modalFootStyle}>
           <span style={{ flex: 1 }} />
-          <button type="button" style={styles.btn} onClick={onClose}>
+          <button type="button" className="a-btn" onClick={onClose}>
             取消
           </button>
         </div>
@@ -396,9 +400,9 @@ function AvatarPicker({ current, onClose, onPick }) {
 
 function Row({ label, value }) {
   return (
-    <div style={styles.factRow}>
-      <span style={styles.factK}>{label}</span>
-      <span style={styles.factV}>{value}</span>
+    <div style={factRowStyle}>
+      <span className="a-muted">{label}</span>
+      <span className="a-num">{value}</span>
     </div>
   );
 }
@@ -410,288 +414,117 @@ function norm(v) {
 
 function chipsKey(arr) {
   if (!Array.isArray(arr)) return '';
-  return arr.join('');
+  return arr.join('');
 }
 
-const styles = {
-  header: { marginBottom: 18 },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  panel: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    marginBottom: 16,
-  },
-  panelHead: {
-    padding: '10px 14px',
-    borderBottom: '1px solid var(--line)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  panelTitle: {
-    fontSize: 11,
-    color: 'var(--fg-2)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  panelHint: { fontSize: 10, color: 'var(--fg-4)' },
-  panelBody: {
-    padding: 16,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 14,
-  },
-  panelFoot: {
-    padding: '10px 14px',
-    borderTop: '1px solid var(--line)',
-    display: 'flex',
-    gap: 8,
-    alignItems: 'center',
-  },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-    gap: 12,
-  },
-  label: { display: 'flex', flexDirection: 'column', gap: 6 },
-  labelFull: { display: 'flex', flexDirection: 'column', gap: 6 },
-  labelText: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  input: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '9px 11px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-  },
-  textarea: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '10px 12px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    resize: 'vertical',
-  },
-  avatarRow: {
-    display: 'flex',
-    gap: 14,
-    alignItems: 'center',
-    flexWrap: 'wrap',
-  },
-  avatarBox: {
-    width: 96,
-    height: 96,
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    background: 'var(--bg)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    flexShrink: 0,
-  },
-  avatarImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  avatarActions: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6,
-    minWidth: 0,
-    flex: 1,
-  },
-  avatarPath: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  chipsWrap: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 6,
-    minHeight: 32,
-    padding: '6px 8px',
-    border: '1px dashed var(--line-2)',
-    borderRadius: 4,
-    alignItems: 'center',
-  },
-  chip: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-    padding: '3px 8px',
-    background: 'color-mix(in oklab, var(--accent) 14%, transparent)',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    borderRadius: 999,
-    fontSize: 11,
-    color: 'var(--fg)',
-  },
-  chipX: {
-    background: 'transparent',
-    border: 0,
-    color: 'var(--fg-3)',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    padding: 0,
-    lineHeight: 1,
-  },
-  chipAddRow: { display: 'flex', gap: 8 },
-  factRow: {
-    display: 'grid',
-    gridTemplateColumns: '120px 1fr',
-    fontSize: 12,
-    color: 'var(--fg-2)',
-    padding: '4px 0',
-  },
-  factK: {
-    color: 'var(--fg-4)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-    fontSize: 11,
-  },
-  factV: { color: 'var(--fg-2)' },
-  note: {
-    fontSize: 11,
-    color: 'var(--fg-4)',
-    margin: '8px 0 0',
-  },
-  dim: { color: 'var(--fg-4)', fontSize: 11 },
-  btn: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  btnGhostDanger: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--danger)',
-    padding: '8px 12px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    border: 0,
-    padding: '8px 14px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  iconBtn: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontFamily: 'inherit',
-    fontSize: 11,
-    cursor: 'pointer',
-  },
-  modalShell: {
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.6)',
-    backdropFilter: 'blur(4px)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    zIndex: 50,
-  },
-  modal: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 8,
-    width: '100%',
-    maxWidth: 720,
-    maxHeight: '85vh',
-    display: 'flex',
-    flexDirection: 'column',
-    fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
-  },
-  modalHead: {
-    padding: '12px 16px',
-    borderBottom: '1px solid var(--line)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  modalTitle: { fontSize: 13, color: 'var(--fg)' },
-  modalBody: {
-    padding: 16,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    overflow: 'auto',
-  },
-  modalFoot: {
-    padding: '12px 16px',
-    borderTop: '1px solid var(--line)',
-    display: 'flex',
-    gap: 8,
-    alignItems: 'center',
-  },
-  pickerGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
-    gap: 10,
-  },
-  pickerTile: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: 0,
-    overflow: 'hidden',
-    cursor: 'pointer',
-    aspectRatio: '1 / 1',
-  },
-  pickerTileActive: {
-    border: '1px solid var(--accent)',
-    boxShadow: '0 0 0 1px var(--accent) inset',
-  },
-  pickerImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  toast: {
-    position: 'fixed',
-    bottom: 20,
-    right: 20,
-    background: 'var(--bg-2)',
-    border: '1px solid var(--accent)',
-    color: 'var(--fg)',
-    padding: '10px 14px',
-    borderRadius: 4,
-    fontSize: 12,
-    boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-    zIndex: 60,
-  },
-  muted: { color: 'var(--fg-3)', fontSize: 12, padding: '24px 0' },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-  },
+const gridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+  gap: 12,
+};
+const panelFootStyle = {
+  padding: '12px 18px',
+  borderTop: '1px solid var(--line)',
+  display: 'flex',
+  gap: 8,
+  alignItems: 'center',
+};
+const avatarRowStyle = {
+  display: 'flex',
+  gap: 14,
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  marginBottom: 16,
+};
+const avatarActionsStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+  minWidth: 0,
+  flex: 1,
+};
+const avatarBoxStyle = {
+  width: 96,
+  height: 96,
+  border: '1px solid var(--line)',
+  borderRadius: 10,
+  background: 'var(--bg0)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  overflow: 'hidden',
+  flexShrink: 0,
+};
+const avatarImgStyle = { width: '100%', height: '100%', objectFit: 'cover' };
+const ellipsisStyle = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+const chipsWrapStyle = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 6,
+  minHeight: 34,
+  padding: '6px 8px',
+  border: '1px dashed var(--line2)',
+  borderRadius: 7,
+  alignItems: 'center',
+  marginBottom: 8,
+};
+const chipXStyle = { padding: 0, marginLeft: 2, minHeight: 0, lineHeight: 1 };
+const factRowStyle = {
+  display: 'grid',
+  gridTemplateColumns: '120px 1fr',
+  gap: 10,
+  padding: '5px 0',
+};
+const modalShellStyle = {
+  position: 'fixed',
+  inset: 0,
+  background: 'color-mix(in oklab, #000 62%, transparent)',
+  backdropFilter: 'blur(4px)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 24,
+  zIndex: 50,
+};
+const modalStyle = {
+  width: '100%',
+  maxWidth: 720,
+  maxHeight: '85vh',
+  display: 'flex',
+  flexDirection: 'column',
+};
+const modalFootStyle = {
+  padding: '12px 18px',
+  borderTop: '1px solid var(--line)',
+  display: 'flex',
+  gap: 8,
+  alignItems: 'center',
+};
+const pickerGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
+  gap: 10,
+};
+const pickerTileStyle = {
+  background: 'var(--bg0)',
+  border: '1px solid var(--line)',
+  borderRadius: 8,
+  padding: 0,
+  overflow: 'hidden',
+  cursor: 'pointer',
+  aspectRatio: '1 / 1',
+};
+const pickerTileActiveStyle = {
+  borderColor: 'var(--acc)',
+  boxShadow: '0 0 0 1px var(--acc) inset',
+};
+const pickerImgStyle = { width: '100%', height: '100%', objectFit: 'cover' };
+const toastStyle = {
+  position: 'fixed',
+  bottom: 44,
+  right: 20,
+  padding: '10px 14px',
+  fontSize: 13,
+  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5)',
+  zIndex: 60,
 };

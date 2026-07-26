@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
+import './admin.css';
 
 const RECOVERY_PATTERN = /^[a-z0-9]{4}-[a-z0-9]{4}$/i;
 const TOTP_PATTERN = /^\d{6}$/;
@@ -55,11 +56,11 @@ export default function Login() {
     const trimmed = code.trim();
     if (useRecovery) {
       if (!RECOVERY_PATTERN.test(trimmed)) {
-        setError('Recovery code: xxxx-xxxx (4 + 4 chars)');
+        setError('恢复码格式为 xxxx-xxxx(4 + 4 位字符)');
         return;
       }
     } else if (!TOTP_PATTERN.test(trimmed)) {
-      setError('Authenticator code: 6 digits');
+      setError('认证器验证码为 6 位数字');
       return;
     }
     setSubmitting(true);
@@ -67,7 +68,7 @@ export default function Login() {
       await verifyTfa(challenge, trimmed, email.trim());
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(err?.detail || err?.message || 'Verification failed');
+      setError(err?.detail || err?.message || '验证失败');
     } finally {
       setSubmitting(false);
     }
@@ -88,97 +89,113 @@ export default function Login() {
   }
 
   return (
-    <div style={styles.shell}>
+    <div className="admin-shell" style={shellStyle}>
       {step === 'creds' ? (
-        <form style={styles.card} onSubmit={onSubmitCreds} noValidate>
-          <div style={styles.brand}>
-            <span style={styles.brandDot} />
-            <span style={styles.brandText}>myblog · 管理后台</span>
+        <form className="a-panel" style={cardStyle} onSubmit={onSubmitCreds} noValidate>
+          <div className="a-panel-head">
+            <div style={brandRowStyle}>
+              <span className="a-brand-dot" />
+              <b>myblog</b>
+            </div>
+            <span className="a-muted">管理后台</span>
           </div>
-          <h1 style={styles.title}>登录</h1>
-          <p style={styles.subtitle}>
-            请输入管理员账号和密码继续。
-          </p>
+          <div className="a-panel-body">
+            <h2 style={titleStyle}>登录</h2>
+            <p className="a-muted" style={subtitleStyle}>请输入管理员账号和密码继续。</p>
 
-          <label style={styles.label}>
-            <span style={styles.labelText}>邮箱</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              required
-              style={styles.input}
-              placeholder="you@example.com"
-            />
-          </label>
-          <label style={styles.label}>
-            <span style={styles.labelText}>密码</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-              style={styles.input}
-              placeholder="••••••••"
-            />
-          </label>
+            <div className="a-field">
+              <label htmlFor="login-email">邮箱</label>
+              <input
+                id="login-email"
+                className="a-input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="username"
+                required
+                placeholder="you@example.com"
+              />
+            </div>
+            <div className="a-field">
+              <label htmlFor="login-password">密码</label>
+              <input
+                id="login-password"
+                className="a-input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                placeholder="••••••••"
+              />
+            </div>
 
-          {error && <div style={styles.error}>! {error}</div>}
+            {error && <div className="a-error" style={{ marginBottom: 14 }}>{error}</div>}
 
-          <button type="submit" disabled={submitting} style={styles.btn}>
-            {submitting ? '登录中...' : '登录'}
-          </button>
+            <button type="submit" disabled={submitting} className="a-btn primary" style={wideBtnStyle}>
+              {submitting ? '登录中…' : '登录'}
+            </button>
 
-          <div style={styles.footer}>
-            <a href="/" style={styles.footerLink}>返回公开站点</a>
+            <div style={footerStyle}>
+              <a href="/" className="a-muted">返回公开站点</a>
+            </div>
           </div>
         </form>
       ) : (
-        <form style={styles.card} onSubmit={onSubmitTfa} noValidate data-testid="tfa-form">
-          <div style={styles.brand}>
-            <span style={styles.brandDot} />
-            <span style={styles.brandText}>myblog · admin · 2fa</span>
+        <form
+          className="a-panel"
+          style={cardStyle}
+          onSubmit={onSubmitTfa}
+          noValidate
+          data-testid="tfa-form"
+        >
+          <div className="a-panel-head">
+            <div style={brandRowStyle}>
+              <span className="a-brand-dot" />
+              <b>myblog</b>
+            </div>
+            <span className="a-muted">管理后台</span>
           </div>
-          <h1 style={styles.title}>two-factor</h1>
-          <p style={styles.subtitle}>
-            {useRecovery
-              ? 'Paste a recovery code (xxxx-xxxx).'
-              : 'Enter the 6-digit code from your authenticator app.'}
-          </p>
+          <div className="a-panel-body">
+            <h2 style={titleStyle}>两步验证</h2>
+            <p className="a-muted" style={subtitleStyle}>
+              {useRecovery
+                ? '粘贴一个恢复码(xxxx-xxxx)。'
+                : '输入认证器应用里的 6 位验证码。'}
+            </p>
 
-          <label style={styles.label}>
-            <span style={styles.labelText}>
-              {useRecovery ? 'recovery code' : 'code'}
-            </span>
-            <input
-              ref={codeInputRef}
-              type="text"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              autoComplete="one-time-code"
-              inputMode={useRecovery ? 'text' : 'numeric'}
-              maxLength={useRecovery ? 9 : 6}
-              required
-              style={{ ...styles.input, letterSpacing: '0.4em', textAlign: 'center', fontSize: 16 }}
-              placeholder={useRecovery ? 'abcd-efgh' : '••••••'}
-            />
-          </label>
+            <div className="a-field">
+              <label htmlFor="login-code">{useRecovery ? '恢复码' : '验证码'}</label>
+              <input
+                id="login-code"
+                ref={codeInputRef}
+                className="a-input a-num"
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                autoComplete="one-time-code"
+                inputMode={useRecovery ? 'text' : 'numeric'}
+                maxLength={useRecovery ? 9 : 6}
+                required
+                style={{ letterSpacing: '0.4em', textAlign: 'center', fontSize: 16 }}
+                placeholder={useRecovery ? 'abcd-efgh' : '••••••'}
+              />
+            </div>
 
-          {error && <div style={styles.error}>! {error}</div>}
+            {error && <div className="a-error" style={{ marginBottom: 14 }}>{error}</div>}
 
-          <button type="submit" disabled={submitting} style={styles.btn}>
-            {submitting ? 'verifying…' : 'verify →'}
-          </button>
-
-          <div style={styles.linksRow}>
-            <button type="button" onClick={toggleRecovery} style={styles.linkBtn}>
-              {useRecovery ? 'use authenticator code' : 'use recovery code'}
+            <button type="submit" disabled={submitting} className="a-btn primary" style={wideBtnStyle}>
+              {submitting ? '验证中…' : '验证'}
             </button>
-            <button type="button" onClick={backToCreds} style={styles.linkBtn}>
-              ← back
-            </button>
+
+            <div style={linksRowStyle}>
+              <button type="button" onClick={toggleRecovery} className="a-btn ghost sm">
+                {useRecovery ? '改用认证器' : '改用恢复码'}
+              </button>
+              <button type="button" onClick={backToCreds} className="a-btn ghost sm">
+                ← 返回
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -186,122 +203,23 @@ export default function Login() {
   );
 }
 
-const styles = {
-  shell: {
-    minHeight: '100vh',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: '24px',
-    background: 'var(--bg)',
-    color: 'var(--fg)',
-    fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
-  },
-  card: {
-    width: '100%',
-    maxWidth: 380,
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 8,
-    padding: '28px 28px 22px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 14,
-    boxShadow: '0 0 0 1px var(--line) inset',
-  },
-  brand: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    fontSize: 12,
-    color: 'var(--fg-3)',
-    marginBottom: 4,
-  },
-  brandDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 999,
-    background: 'var(--accent)',
-    boxShadow: '0 0 8px var(--accent-glow)',
-  },
-  brandText: { letterSpacing: '0.04em' },
-  title: {
-    fontSize: 22,
-    margin: 0,
-    fontWeight: 600,
-    color: 'var(--fg)',
-  },
-  subtitle: {
-    margin: 0,
-    fontSize: 12,
-    color: 'var(--fg-3)',
-  },
-  label: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6,
-    marginTop: 4,
-  },
-  labelText: {
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textTransform: 'lowercase',
-    letterSpacing: '0.06em',
-  },
-  input: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '10px 12px',
-    fontFamily: 'inherit',
-    fontSize: 13,
-    borderRadius: 4,
-    outline: 'none',
-  },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '8px 10px',
-    borderRadius: 4,
-    background: 'color-mix(in oklab, var(--danger) 10%, transparent)',
-  },
-  btn: {
-    marginTop: 6,
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '10px 14px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 13,
-    letterSpacing: '0.04em',
-  },
-  footer: {
-    marginTop: 8,
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    textAlign: 'center',
-  },
-  footerLink: {
-    color: 'var(--fg-3)',
-    textDecoration: 'underline',
-  },
-  linksRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    marginTop: 8,
-    fontSize: 11,
-  },
-  linkBtn: {
-    background: 'none',
-    border: 0,
-    color: 'var(--fg-3)',
-    textDecoration: 'underline',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    fontSize: 11,
-    padding: 0,
-  },
+// Login 不在 Layout 的 grid 里,借 .admin-shell 拿到令牌和无衬线字体,
+// 再用内联布局把它从 grid 改成居中的单列。
+const shellStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 24,
+};
+const cardStyle = { width: '100%', maxWidth: 400 };
+const brandRowStyle = { display: 'flex', alignItems: 'center', gap: 9 };
+const titleStyle = { fontSize: 20, fontWeight: 600, margin: 0 };
+const subtitleStyle = { margin: '4px 0 18px' };
+const wideBtnStyle = { width: '100%', justifyContent: 'center' };
+const footerStyle = { marginTop: 14, textAlign: 'center' };
+const linksRowStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 8,
+  marginTop: 12,
 };

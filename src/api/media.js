@@ -80,6 +80,16 @@ export const apiMedia = {
   remove(id) {
     return mediaRequest(`/media/${id}`, { method: 'DELETE' });
   },
+
+  // Best-effort batch delete: the backend skips (never fails) items that are
+  // still referenced or already gone, so callers must read both lists.
+  // → { deleted: number[], skipped: [{ id, reason }] }
+  bulkDelete(ids) {
+    return mediaRequest('/media/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
 };
 
 export default apiMedia;

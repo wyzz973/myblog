@@ -5,21 +5,21 @@ import { apiPet } from '../../api/pet.js';
 // for the UX only — backend treats every mode the same. Order within each
 // group reflects how a visitor encounters them.
 const PROACTIVE_MODES = [
-  { id: 'greet', label: 'greet', hint: 'visitor summoned with no article context' },
-  { id: 'idle_monologue', label: 'idle_monologue', hint: 'pet speaks after a quiet stretch' },
-  { id: 'recommend_next', label: 'recommend_next', hint: 'home view — what to read next' },
-  { id: 'article_finished', label: 'article_finished', hint: 'reader hit ~98% of the article' },
-  { id: 'reading_assist', label: 'reading_assist', hint: 'long dwell on a paragraph' },
-  { id: 'code_assist', label: 'code_assist', hint: 'long dwell on a code block' },
-  { id: 'pet_care', label: 'pet_care', hint: 'visitor opened the pet panel' },
+  { id: 'greet', label: 'greet', hint: '访客召唤宠物，无文章上下文' },
+  { id: 'idle_monologue', label: 'idle_monologue', hint: '安静一段时间后宠物自言自语' },
+  { id: 'recommend_next', label: 'recommend_next', hint: '首页视图，推荐下一篇' },
+  { id: 'article_finished', label: 'article_finished', hint: '读者读到约 98%' },
+  { id: 'reading_assist', label: 'reading_assist', hint: '在某段落停留过久' },
+  { id: 'code_assist', label: 'code_assist', hint: '在代码块停留过久' },
+  { id: 'pet_care', label: 'pet_care', hint: '访客打开宠物面板' },
 ];
 
 const RESPONSIVE_MODES = [
-  { id: 'summary_react', label: 'summary_react', hint: 'visitor on article, no selection' },
-  { id: 'selection_explain', label: 'selection_explain', hint: 'selected code/snippet' },
-  { id: 'selection_qa', label: 'selection_qa', hint: 'selected prose' },
-  { id: 'free_chat', label: 'free_chat', hint: 'visitor typed a message' },
-  { id: 'follow_up', label: 'follow_up', hint: 'visitor reopened mid-conversation' },
+  { id: 'summary_react', label: 'summary_react', hint: '访客在文章页，未选中文本' },
+  { id: 'selection_explain', label: 'selection_explain', hint: '选中了代码片段' },
+  { id: 'selection_qa', label: 'selection_qa', hint: '选中了正文' },
+  { id: 'free_chat', label: 'free_chat', hint: '访客输入了消息' },
+  { id: 'follow_up', label: 'follow_up', hint: '访客中途重开对话' },
 ];
 
 const ALL_MODES = [...PROACTIVE_MODES, ...RESPONSIVE_MODES];
@@ -51,12 +51,18 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
   }
 
   return (
-    <div className="form pad" data-testid="pet-templates-form">
-      <p className="hint">
+    <div
+      data-testid="pet-templates-form"
+      style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+    >
+      <p className="a-muted" style={{ margin: 0 }}>
         模板内可用占位符：
-        {' '}<code>{'{title}'}</code> <code>{'{tag}'}</code>
-        {' '}<code>{'{summary}'}</code> <code>{'{selection}'}</code>。
-        系统会自动前置 persona；模板里的 <code>{'{persona}'}</code> 保持原样。
+        {' '}<code className="a-tag-chip">{'{title}'}</code>
+        {' '}<code className="a-tag-chip">{'{tag}'}</code>
+        {' '}<code className="a-tag-chip">{'{summary}'}</code>
+        {' '}<code className="a-tag-chip">{'{selection}'}</code>。
+        系统会自动前置 persona；模板里的
+        {' '}<code className="a-tag-chip">{'{persona}'}</code> 保持原样。
       </p>
 
       <ModeGroup
@@ -78,17 +84,16 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
         onResetOne={resetOne}
       />
 
-      <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
-        <button type="button" onClick={onReset} disabled={saving} className="danger">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <button type="button" onClick={onReset} disabled={saving} className="a-btn danger">
           全部恢复默认
         </button>
         {defaultsErr && (
-          <span style={{ color: 'var(--danger)', fontSize: 11 }}>
-            默认值加载失败：{defaultsErr}
-          </span>
+          <span className="a-error">默认值加载失败：{defaultsErr}</span>
         )}
-        <span style={{ color: 'var(--fg-4)', fontSize: 11 }}>
-          {ALL_MODES.length} 个 mode · 每条 {MAX_LEN} 字符上限
+        <span className="a-muted" style={{ marginLeft: 'auto' }}>
+          <span className="a-num">{ALL_MODES.length}</span> 个模式 · 每条上限
+          {' '}<span className="a-num">{MAX_LEN}</span> 字符
         </span>
       </div>
     </div>
@@ -97,21 +102,32 @@ export default function PetTemplates({ config, patch, saving, onReset }) {
 
 function ModeGroup({ title, hint, modes, tpl, defaults, onChange, onResetOne }) {
   return (
-    <section style={{ marginTop: 14 }} data-testid={`mode-group-${title.split(' ')[0]}`}>
-      <header style={groupHead}>
-        <span style={groupTitle}>{title}</span>
-        <span style={groupHint}>{hint}</span>
+    <section data-testid={`mode-group-${title.split(' ')[0]}`}>
+      <header
+        style={{
+          display: 'flex',
+          alignItems: 'baseline',
+          gap: 10,
+          paddingBottom: 8,
+          marginBottom: 12,
+          borderBottom: '1px dashed var(--line)',
+        }}
+      >
+        <b style={{ fontWeight: 500 }}>{title}</b>
+        <span className="a-muted">{hint}</span>
       </header>
-      {modes.map((m) => (
-        <Mode
-          key={m.id}
-          mode={m}
-          value={tpl[m.id] || ''}
-          defaultValue={defaults ? defaults[m.id] : null}
-          onChange={onChange}
-          onResetOne={onResetOne}
-        />
-      ))}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {modes.map((m) => (
+          <Mode
+            key={m.id}
+            mode={m}
+            value={tpl[m.id] || ''}
+            defaultValue={defaults ? defaults[m.id] : null}
+            onChange={onChange}
+            onResetOne={onResetOne}
+          />
+        ))}
+      </div>
     </section>
   );
 }
@@ -121,71 +137,48 @@ function Mode({ mode, value, defaultValue, onChange, onResetOne }) {
   const overflowSoon = len > MAX_LEN * 0.9;
   const dirty = defaultValue != null && value !== defaultValue;
   return (
-    <fieldset data-testid={`mode-${mode.id}`}>
-      <legend>
-        <span style={legendId}>{mode.label}</span>
-        <span style={legendHint}> — {mode.hint}</span>
-      </legend>
-      <textarea
-        rows={6}
-        maxLength={MAX_LEN}
-        value={value}
-        onChange={(e) => onChange(mode.id, e.target.value)}
-        style={{ fontFamily: 'monospace' }}
-        data-testid={`textarea-${mode.id}`}
-      />
-      <div style={modeFoot}>
-        <span style={{ color: overflowSoon ? 'var(--danger)' : 'var(--fg-4)', fontSize: 10 }}>
-          {len} / {MAX_LEN}
-        </span>
-        <button
-          type="button"
-          onClick={() => onResetOne(mode.id)}
-          disabled={defaultValue == null || !dirty}
-          style={resetBtnStyle}
-          data-testid={`reset-${mode.id}`}
-          title={defaultValue == null ? '默认值未加载' : dirty ? '恢复后端默认' : '已是默认'}
-        >
-          重置默认
-        </button>
+    <section className="a-panel" data-testid={`mode-${mode.id}`}>
+      <div className="a-panel-head">
+        <b className="a-num">{mode.label}</b>
+        <span className="a-muted">{mode.hint}</span>
       </div>
-    </fieldset>
+      <div className="a-panel-body">
+        <textarea
+          className="a-textarea"
+          rows={6}
+          maxLength={MAX_LEN}
+          value={value}
+          onChange={(e) => onChange(mode.id, e.target.value)}
+          aria-label={`${mode.label} 模板`}
+          data-testid={`textarea-${mode.id}`}
+        />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 10,
+            marginTop: 8,
+          }}
+        >
+          <span
+            className="a-num"
+            style={{ color: overflowSoon ? 'var(--amber)' : 'var(--ink3)' }}
+          >
+            {len} / {MAX_LEN}
+          </span>
+          <button
+            type="button"
+            className="a-btn sm"
+            onClick={() => onResetOne(mode.id)}
+            disabled={defaultValue == null || !dirty}
+            data-testid={`reset-${mode.id}`}
+            title={defaultValue == null ? '默认值未加载' : dirty ? '恢复后端默认' : '已是默认'}
+          >
+            重置默认
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
-
-const groupHead = {
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: 10,
-  paddingBottom: 8,
-  marginBottom: 6,
-  borderBottom: '1px dashed var(--line)',
-};
-const groupTitle = {
-  fontSize: 11,
-  color: 'var(--fg-2)',
-  letterSpacing: '0.06em',
-};
-const groupHint = {
-  fontSize: 10,
-  color: 'var(--fg-4)',
-};
-const legendId = { color: 'var(--fg)', fontSize: 11 };
-const legendHint = { color: 'var(--fg-4)', fontSize: 10 };
-const modeFoot = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'flex-end',
-  gap: 10,
-  marginTop: 4,
-};
-const resetBtnStyle = {
-  background: 'transparent',
-  border: '1px solid var(--line-2)',
-  color: 'var(--fg-3)',
-  fontFamily: 'inherit',
-  fontSize: 10,
-  padding: '3px 8px',
-  borderRadius: 3,
-  cursor: 'pointer',
-};

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { commentsApi } from '../api/comments.js';
 import { useConfirm, useToast } from './ui/UIProvider.jsx';
 import SectionHead from './ui/SectionHead.jsx';
@@ -7,11 +7,18 @@ import useSyncedSearchParams from './useSyncedSearchParams.js';
 // Backend status enum is pending|approved|spam; "all" is a frontend-only
 // pseudo-filter that omits the status query param.
 const TABS = [
-  { key: 'pending', label: 'pending' },
-  { key: 'approved', label: 'approved' },
-  { key: 'spam', label: 'spam' },
-  { key: 'all', label: 'all' },
+  { key: 'pending', label: '待审' },
+  { key: 'approved', label: '已通过' },
+  { key: 'spam', label: '垃圾' },
+  { key: 'all', label: '全部' },
 ];
+
+// 状态 → pill 皮肤 + 中文标签。待审=待办(黄),通过=正常(绿),垃圾=危险(红)。
+const STATUS_META = {
+  pending: { tone: 'draft', label: '待审' },
+  approved: { tone: 'ok', label: '已通过' },
+  spam: { tone: 'danger', label: '垃圾' },
+};
 
 const URL_SCHEMA = [
   { key: 'status', defaultValue: 'pending' },
@@ -182,90 +189,243 @@ export default function Comments() {
     }
   }
 
+  const allSelected = items.length > 0 && selected.size === items.length;
+
   return (
     <div>
-      <header style={styles.header}>
-        <div style={{ flex: 1 }}>
-          <SectionHead
-            n="03"
-            title="./comments"
-            count={loading ? '加载中…' : `${items.length} ${tab === 'all' ? '条' : tab}`}
-          />
-        </div>
-        <div style={styles.tabs}>
-          {TABS.map((t) => {
-            const active = t.key === tab;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTab(t.key)}
-                style={{ ...styles.tab, ...(active ? styles.tabActive : null) }}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      </header>
+      <SectionHead
+        n="03"
+        title="评论"
+        count={loading ? '加载中…' : `${items.length} 条`}
+      />
 
-      <div style={styles.toolRow}>
+      <div className="a-toolbar">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            className={`a-chip${t.key === tab ? ' on' : ''}`}
+            aria-pressed={t.key === tab}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
         <input
           type="text"
+          className="a-input"
           value={postFilter}
           onChange={(e) => setPostFilter(e.target.value)}
-          placeholder="按 post id 过滤（如 vps）"
-          style={styles.postFilter}
+          placeholder="按文章 id 过滤(如 vps)"
+          aria-label="按文章 id 过滤"
+          style={{ width: 190 }}
           data-testid="post-filter"
         />
         {postFilter && (
-          <button
-            type="button"
-            onClick={() => setPostFilter('')}
-            style={styles.btnGhost}
-          >
+          <button type="button" className="a-btn sm ghost" onClick={() => setPostFilter('')}>
             清除
           </button>
         )}
-        <input
-          type="search"
-          value={textQuery}
-          onChange={(e) => setTextQuery(e.target.value)}
-          placeholder="搜作者 / 正文…"
-          style={styles.postFilter}
-          data-testid="text-search"
-          aria-label="搜索作者或评论正文"
-        />
+        <div className="a-search">
+          <input
+            type="search"
+            value={textQuery}
+            onChange={(e) => setTextQuery(e.target.value)}
+            placeholder="搜作者 / 正文…"
+            data-testid="text-search"
+            aria-label="搜索作者或评论正文"
+          />
+        </div>
         {textQuery && (
           <button
             type="button"
+            className="a-btn sm ghost"
             onClick={() => setTextQuery('')}
-            style={styles.btnGhost}
             data-testid="text-search-clear"
           >
             清除
           </button>
         )}
-        <span style={{ flex: 1 }} />
-        {items.length > 0 && (
-          <label style={styles.selectAll}>
-            <input
-              type="checkbox"
-              checked={selected.size === items.length && items.length > 0}
-              onChange={toggleAll}
-              data-testid="select-all"
-            />
-            <span>{selected.size > 0 ? `已选 ${selected.size}/${items.length}` : `全选 (${items.length})`}</span>
-          </label>
-        )}
+      </div>
+
+      {error && <div className="a-error" style={{ marginBottom: 14 }}>{error}</div>}
+
+      <div className="a-panel">
+        <table className="a-table">
+          <thead>
+            <tr>
+              <th style={{ width: 34 }}>
+                <button
+                  type="button"
+                  className={`a-cb${allSelected ? ' on' : selected.size > 0 ? ' mixed' : ''}`}
+                  onClick={toggleAll}
+                  aria-pressed={allSelected}
+                  aria-label={allSelected ? '取消全选' : `全选 ${items.length} 条`}
+                  data-testid="select-all"
+                />
+              </th>
+              <th>评论</th>
+              <th>文章</th>
+              <th>状态</th>
+              <th>时间</th>
+              <th style={{ width: 1 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {items.length === 0 && !loading && !error && (
+              <tr>
+                <td colSpan={6}>
+                  <div className="a-empty">
+                    {tab === 'all' ? '还没有评论' : `没有${TABS.find((t) => t.key === tab)?.label}评论`}
+                  </div>
+                </td>
+              </tr>
+            )}
+            {items.map((c) => {
+              const isBusy = busyId === c.id;
+              const replyForThis = replyOpen === c.id;
+              const picked = selected.has(c.id);
+              const meta = STATUS_META[c.status] || { tone: 'neutral', label: c.status };
+              return (
+                <Fragment key={c.id}>
+                  <tr className={picked ? 'selected' : undefined} data-testid={`comment-${c.id}`}>
+                    <td>
+                      <button
+                        type="button"
+                        className={`a-cb${picked ? ' on' : ''}`}
+                        onClick={() => toggleSelected(c.id)}
+                        aria-pressed={picked}
+                        aria-label={`选择 ${c.who} 的评论`}
+                        data-testid={`select-${c.id}`}
+                      />
+                    </td>
+                    <td className="t-title" style={{ minWidth: 260 }}>
+                      <b>
+                        {c.who}
+                        {c.parent_id != null && (
+                          <span className="a-tag-chip" style={{ marginLeft: 8 }}>
+                            回复 #{c.parent_id}
+                          </span>
+                        )}
+                        {c.flag && (
+                          <span className="a-pill danger" style={{ marginLeft: 8 }}>
+                            <i />被举报
+                          </span>
+                        )}
+                      </b>
+                      <span style={{ whiteSpace: 'pre-wrap' }}>{c.body}</span>
+                    </td>
+                    <td>
+                      <a
+                        href={`/p/${encodeURIComponent(c.post_id)}#comment-${c.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="a-btn sm ghost"
+                        title={`在新标签页打开 ${c.post_id}`}
+                        data-testid={`comment-post-link-${c.id}`}
+                      >
+                        {c.post_title || c.post_id} ↗
+                      </a>
+                    </td>
+                    <td>
+                      <span className={`a-pill ${meta.tone}`}><i />{meta.label}</span>
+                    </td>
+                    <td>
+                      <span className="a-num">{fmtDate(c.created_at)}</span>
+                      <span className="a-num" style={{ display: 'block' }}>#{c.id}</span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                        {c.status !== 'approved' && (
+                          <button
+                            type="button"
+                            className="a-btn sm"
+                            onClick={() => setStatus(c, 'approved')}
+                            disabled={isBusy}
+                          >
+                            通过
+                          </button>
+                        )}
+                        {c.status !== 'spam' && (
+                          <button
+                            type="button"
+                            className="a-btn sm"
+                            onClick={() => setStatus(c, 'spam')}
+                            disabled={isBusy}
+                          >
+                            标垃圾
+                          </button>
+                        )}
+                        {c.status !== 'pending' && (
+                          <button
+                            type="button"
+                            className="a-btn sm"
+                            onClick={() => setStatus(c, 'pending')}
+                            disabled={isBusy}
+                          >
+                            退回待审
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="a-btn sm"
+                          onClick={() => {
+                            setReplyOpen(replyForThis ? null : c.id);
+                            setReplyText('');
+                          }}
+                          disabled={isBusy}
+                        >
+                          {replyForThis ? '取消回复' : '回复'}
+                        </button>
+                        <button
+                          type="button"
+                          className="a-btn sm danger"
+                          onClick={() => onDelete(c)}
+                          disabled={isBusy}
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {replyForThis && (
+                    <tr data-testid={`reply-row-${c.id}`}>
+                      <td colSpan={6}>
+                        <textarea
+                          className="a-textarea"
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          placeholder="以站长身份回复…"
+                          aria-label={`回复 ${c.who}`}
+                          rows={3}
+                        />
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                          <button
+                            type="button"
+                            className="a-btn primary"
+                            onClick={() => submitReply(c)}
+                            disabled={isBusy || !replyText.trim()}
+                          >
+                            {isBusy ? '发送中…' : '发送回复'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
 
       {selected.size > 0 && (
-        <div style={styles.bulkBar} data-testid="bulk-bar">
-          <span style={styles.bulkInfo}>已选 {selected.size} 条</span>
+        <div className="a-bulkbar" data-testid="bulk-bar">
+          <span>已选 <b className="count">{selected.size}</b> 条</span>
+          <span className="sep" />
           <button
             type="button"
-            style={styles.btnAction}
+            className="a-btn sm"
             onClick={() => bulkAction('approve')}
             disabled={bulkBusy}
             data-testid="bulk-approve"
@@ -274,7 +434,7 @@ export default function Comments() {
           </button>
           <button
             type="button"
-            style={styles.btnAction}
+            className="a-btn sm"
             onClick={() => bulkAction('spam')}
             disabled={bulkBusy}
           >
@@ -282,7 +442,7 @@ export default function Comments() {
           </button>
           <button
             type="button"
-            style={styles.btnAction}
+            className="a-btn sm"
             onClick={() => bulkAction('pending')}
             disabled={bulkBusy}
           >
@@ -290,15 +450,16 @@ export default function Comments() {
           </button>
           <button
             type="button"
-            style={styles.btnDanger}
+            className="a-btn sm danger"
             onClick={() => bulkAction('delete')}
             disabled={bulkBusy}
           >
             批量删除
           </button>
+          <span className="sep" />
           <button
             type="button"
-            style={styles.btnGhost}
+            className="a-btn sm ghost"
             onClick={() => setSelected(new Set())}
             disabled={bulkBusy}
           >
@@ -306,148 +467,7 @@ export default function Comments() {
           </button>
         </div>
       )}
-
-      {error && <div style={styles.error}>! {error}</div>}
-
-      <div style={styles.list}>
-        {items.length === 0 && !loading && !error && (
-          <div style={styles.empty}>no {tab === 'all' ? '' : tab + ' '}comments</div>
-        )}
-        {items.map((c) => {
-          const isBusy = busyId === c.id;
-          const replyForThis = replyOpen === c.id;
-          return (
-            <article key={c.id} style={styles.card} data-testid={`comment-${c.id}`}>
-              <header style={styles.cardHead}>
-                <div style={styles.who}>
-                  <input
-                    type="checkbox"
-                    checked={selected.has(c.id)}
-                    onChange={() => toggleSelected(c.id)}
-                    style={styles.rowCheckbox}
-                    data-testid={`select-${c.id}`}
-                  />
-                  <span style={styles.whoName}>{c.who}</span>
-                  {c.parent_id && (
-                    <span style={styles.replyBadge}>reply to #{c.parent_id}</span>
-                  )}
-                  {c.flag && <span style={styles.flagBadge}>flag</span>}
-                  <StatusPill status={c.status} />
-                </div>
-                <div style={styles.meta}>
-                  <a
-                    href={`/p/${encodeURIComponent(c.post_id)}#comment-${c.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={styles.metaLinkAnchor}
-                    title={`在新标签页打开 ${c.post_id}`}
-                    data-testid={`comment-post-link-${c.id}`}
-                  >
-                    post: {c.post_title || c.post_id} <span style={styles.metaArrow}>↗</span>
-                  </a>
-                  <span style={styles.dim}>·</span>
-                  <span style={styles.dim}>{fmtDate(c.created_at)}</span>
-                  <span style={styles.dim}>· #{c.id}</span>
-                </div>
-              </header>
-              <div style={styles.body}>{c.body}</div>
-              <footer style={styles.actions}>
-                {c.status !== 'approved' && (
-                  <button
-                    type="button"
-                    style={styles.btnAction}
-                    onClick={() => setStatus(c, 'approved')}
-                    disabled={isBusy}
-                  >
-                    approve
-                  </button>
-                )}
-                {c.status !== 'spam' && (
-                  <button
-                    type="button"
-                    style={styles.btnAction}
-                    onClick={() => setStatus(c, 'spam')}
-                    disabled={isBusy}
-                  >
-                    mark spam
-                  </button>
-                )}
-                {c.status !== 'pending' && (
-                  <button
-                    type="button"
-                    style={styles.btnAction}
-                    onClick={() => setStatus(c, 'pending')}
-                    disabled={isBusy}
-                  >
-                    re-queue
-                  </button>
-                )}
-                <button
-                  type="button"
-                  style={styles.btnAction}
-                  onClick={() => {
-                    setReplyOpen(replyForThis ? null : c.id);
-                    setReplyText('');
-                  }}
-                  disabled={isBusy}
-                >
-                  {replyForThis ? 'cancel reply' : 'reply'}
-                </button>
-                <button
-                  type="button"
-                  style={styles.btnDanger}
-                  onClick={() => onDelete(c)}
-                  disabled={isBusy}
-                >
-                  delete
-                </button>
-              </footer>
-              {replyForThis && (
-                <div style={styles.replyBox}>
-                  <textarea
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="reply as admin…"
-                    style={styles.replyTextarea}
-                    rows={3}
-                  />
-                  <div style={styles.replyBtns}>
-                    <button
-                      type="button"
-                      style={styles.btnPrimary}
-                      onClick={() => submitReply(c)}
-                      disabled={isBusy || !replyText.trim()}
-                    >
-                      {isBusy ? 'sending…' : 'send reply →'}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
     </div>
-  );
-}
-
-function StatusPill({ status }) {
-  const map = {
-    pending: { color: 'var(--accent)', label: 'pending' },
-    approved: { color: '#7dd3a4', label: 'approved' },
-    spam: { color: 'var(--danger)', label: 'spam' },
-  };
-  const m = map[status] || { color: 'var(--fg-3)', label: status };
-  return (
-    <span
-      style={{
-        ...styles.statusPill,
-        color: m.color,
-        borderColor: `color-mix(in oklab, ${m.color} 50%, transparent)`,
-      }}
-    >
-      {m.label}
-    </span>
   );
 }
 
@@ -467,242 +487,3 @@ function fmtDate(s) {
     return s;
   }
 }
-
-const styles = {
-  toolRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-    flexWrap: 'wrap',
-  },
-  postFilter: {
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '7px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    minWidth: 200,
-    flex: '1 1 240px',
-  },
-  selectAll: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    fontSize: 11,
-    color: 'var(--fg-3)',
-    cursor: 'pointer',
-  },
-  bulkBar: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    padding: '8px 12px',
-    border: '1px solid color-mix(in oklab, var(--accent) 40%, transparent)',
-    background: 'color-mix(in oklab, var(--accent) 10%, transparent)',
-    borderRadius: 4,
-    marginBottom: 10,
-    fontSize: 11,
-    flexWrap: 'wrap',
-  },
-  bulkInfo: { color: 'var(--fg-2)', marginRight: 4 },
-  rowCheckbox: { marginRight: 8, cursor: 'pointer' },
-  header: {
-    display: 'flex',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-    gap: 12,
-    flexWrap: 'wrap',
-  },
-  h1: { fontSize: 20, margin: 0, fontWeight: 600, color: 'var(--fg)' },
-  lead: { fontSize: 12, color: 'var(--fg-3)', margin: '4px 0 0' },
-  tabs: { display: 'flex', gap: 4 },
-  tab: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '5px 14px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    letterSpacing: '0.04em',
-  },
-  tabActive: {
-    color: 'var(--fg)',
-    borderColor: 'color-mix(in oklab, var(--accent) 50%, transparent)',
-    background: 'color-mix(in oklab, var(--accent) 14%, transparent)',
-  },
-  list: { display: 'flex', flexDirection: 'column', gap: 10 },
-  card: {
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    padding: '12px 14px',
-  },
-  cardHead: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 6,
-  },
-  who: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  whoName: { fontSize: 13, color: 'var(--fg)', fontWeight: 500 },
-  replyBadge: {
-    fontSize: 10,
-    color: 'var(--fg-4)',
-    border: '1px solid var(--line-2)',
-    padding: '1px 6px',
-    borderRadius: 3,
-    letterSpacing: '0.04em',
-  },
-  flagBadge: {
-    fontSize: 10,
-    color: 'var(--danger)',
-    border: '1px solid color-mix(in oklab, var(--danger) 50%, transparent)',
-    padding: '1px 6px',
-    borderRadius: 3,
-    letterSpacing: '0.04em',
-  },
-  statusPill: {
-    fontSize: 10,
-    padding: '1px 8px',
-    border: '1px solid',
-    borderRadius: 999,
-    letterSpacing: '0.06em',
-    textTransform: 'lowercase',
-  },
-  meta: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    fontSize: 11,
-    color: 'var(--fg-3)',
-  },
-  metaLinkAnchor: {
-    color: 'var(--fg-3)',
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    padding: '1px 6px',
-    borderRadius: 3,
-    textDecoration: 'none',
-    fontSize: 11,
-    cursor: 'pointer',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaArrow: { fontSize: 10, opacity: 0.7 },
-  metaLink: {
-    color: 'var(--fg-3)',
-    background: 'var(--bg)',
-    border: '1px solid var(--line-2)',
-    padding: '1px 6px',
-    borderRadius: 3,
-    fontSize: 10,
-  },
-  dim: { color: 'var(--fg-4)' },
-  body: {
-    fontSize: 13,
-    color: 'var(--fg-2)',
-    whiteSpace: 'pre-wrap',
-    lineHeight: 1.55,
-    padding: '6px 0 8px',
-  },
-  actions: {
-    display: 'flex',
-    gap: 6,
-    flexWrap: 'wrap',
-    paddingTop: 8,
-    borderTop: '1px dashed var(--line)',
-  },
-  btnAction: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-2)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-  },
-  btnGhost: {
-    background: 'transparent',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg-3)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-  },
-  btnDanger: {
-    background: 'transparent',
-    border: '1px solid color-mix(in oklab, var(--danger) 60%, transparent)',
-    color: 'var(--danger)',
-    padding: '4px 10px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    marginLeft: 'auto',
-  },
-  btnPrimary: {
-    background: 'var(--accent)',
-    color: '#0a0b0d',
-    fontWeight: 600,
-    padding: '6px 14px',
-    border: 0,
-    borderRadius: 4,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontFamily: 'inherit',
-  },
-  replyBox: {
-    marginTop: 10,
-    padding: 10,
-    background: 'var(--bg)',
-    border: '1px solid var(--line)',
-    borderRadius: 4,
-  },
-  replyTextarea: {
-    width: '100%',
-    background: 'var(--bg-2)',
-    border: '1px solid var(--line-2)',
-    color: 'var(--fg)',
-    padding: '8px 10px',
-    fontFamily: 'inherit',
-    fontSize: 12,
-    borderRadius: 4,
-    outline: 'none',
-    resize: 'vertical',
-    boxSizing: 'border-box',
-  },
-  replyBtns: {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    marginTop: 8,
-  },
-  empty: {
-    border: '1px dashed var(--line-2)',
-    borderRadius: 6,
-    padding: '40px 20px',
-    textAlign: 'center',
-    color: 'var(--fg-4)',
-    fontSize: 12,
-  },
-  error: {
-    color: 'var(--danger)',
-    fontSize: 12,
-    border: '1px solid var(--danger)',
-    padding: '10px 12px',
-    borderRadius: 4,
-    marginBottom: 14,
-  },
-};
