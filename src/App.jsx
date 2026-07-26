@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { useSite, usePosts, useTags } from './api/hooks.js';
 import { setDocumentMeta } from './utils/documentMeta.js';
 import { applyAccent } from './utils/accent.js';
@@ -16,6 +16,22 @@ const KONAMI = [
   'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight',
   'b', 'a',
 ];
+
+// 首页各区块的锚点 id —— 同时也是它们的 URL 路径（`/writing` ↔ `id="writing"`）。
+// 顺序与 DOM 无关：滚动定位按元素实际位置计算。
+export const SECTION_IDS = ['writing', 'projects', 'now', 'contact'];
+
+// 顶栏是 sticky 的，滚动落点要往上留出它的高度，否则区块标题会被盖住。
+const SCROLL_OFFSET = 80;
+
+// 程序化滚动期间冻结「滚动监听改 URL」的时长（ms）。smooth 滚动会横穿
+// 中间区块，不冻结的话 URL 会一路闪烁。
+const SPY_FREEZE_MS = 900;
+
+export function sectionFromPath(pathname) {
+  const seg = (pathname || '').replace(/^\/+/, '').replace(/\/+$/, '');
+  return SECTION_IDS.includes(seg) ? seg : null;
+}
 
 export default function App() {
   const [theme, setThemeRaw] = useState(() => localStorage.getItem('bl.theme') || 'dark');
@@ -42,6 +58,23 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [konamiOn, setKonamiOn] = useState(false);
   const [petHint, setPetHint] = useState(null);
+
+  // ——— 区块路由(/writing /projects /now /contact) ———
+  // 首屏就把 URL 里的区块记下来：数据还没回来时锚点可能不存在，
+  // 真正的滚动交给下面的 rAF 轮询，等锚点出现并且高度稳定了再落位。
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [pendingScroll, setPendingScroll] = useState(() => {
+    const sec = sectionFromPath(window.location.pathname);
+    return sec ? { id: sec, smooth: false } : null;
+  });
+  // 已经处理过的区块，用来区分「真的换了区块」和「只是 query 变了(?tag=)」。
+  const handledSectionRef = useRef(sectionFromPath(window.location.pathname));
+  // 滚动监听自己发起的 replace 不该再触发一次滚动。
+  const spyNavRef = useRef(false);
+  const spyFrozenUntilRef = useRef(0);
+  const spyRebindTriesRef = useRef(0);
+  const [spyRebindTick, setSpyRebindTick] = useState(0);
 
   const setTheme = useCallback((v) => {
     setThemeRaw((prev) => {
@@ -79,20 +112,27 @@ export default function App() {
 
   useEffect(() => {
     // Task 69: 同时更新 OG/Twitter meta，让 SPA 内部跳转后 head 跟得上。
+    // 文章没有独立封面字段，og:image 统一兜底为 GitHub 头像 ——
+    // 分享卡片至少带图，好过纯文字。
+    const ogImage = siteData?.github
+      ? `https://github.com/${encodeURIComponent(siteData.github)}.png?size=256`
+      : undefined;
     if (reading?.title) {
       setDocumentMeta({
         title: `${reading.title} — ${siteData?.name_en || 'myblog'}`,
         description: reading.summary || siteData?.tagline || 'A self-hosted personal blog.',
         type: 'article',
+        image: ogImage,
       });
     } else {
       setDocumentMeta({
         title: siteData?.name_en || 'myblog',
         description: siteData?.tagline || 'A self-hosted personal blog.',
         type: 'website',
+        image: ogImage,
       });
     }
-  }, [reading?.title, reading?.summary, siteData?.name_en, siteData?.tagline]);
+  }, [reading?.title, reading?.summary, siteData?.name_en, siteData?.tagline, siteData?.github]);
 
   useEffect(() => {
     if (reading) return;
@@ -198,8 +238,177 @@ export default function App() {
     if (window.location.pathname !== '/') {
       window.history.pushState({}, '', '/');
     }
+    handledSectionRef.current = null;
     setReadingId(null);
   }, []);
+
+  // 顶栏导航：先把 URL 换成 /writing 之类，再滚过去。两件事都做，
+  // 所以连点同一项也会重新滚(pendingScroll 每次都是新对象)。
+  const goSection = useCallback((id) => {
+    const target = id === 'top' ? '/' : `/${id}`;
+    handledSectionRef.current = id === 'top' ? null : id;
+    spyFrozenUntilRef.current = Date.now() + SPY_FREEZE_MS;
+    setReadingId(null);
+    if (window.location.pathname !== target) {
+      // 保留 ?tag= 之类的查询参数，标签筛选不该被导航吞掉。
+      navigate({ pathname: target, search: window.location.search });
+    }
+    if (id === 'top') {
+      setPendingScroll(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setPendingScroll({ id, smooth: true });
+    }
+  }, [navigate]);
+
+  // 路由本身变了(浏览器前进/后退、或别处 navigate)时同步滚动目标。
+  // 只有区块真的换了才滚：`?tag=` 变化会产生新的 location，但不该乱跳。
+  useEffect(() => {
+    const sec = sectionFromPath(location.pathname);
+    if (spyNavRef.current) {
+      spyNavRef.current = false;
+      handledSectionRef.current = sec;
+      return;
+    }
+    if (sec === handledSectionRef.current) return;
+    handledSectionRef.current = sec;
+    if (!sec) return;
+    spyFrozenUntilRef.current = Date.now() + SPY_FREEZE_MS;
+    setPendingScroll({ id: sec, smooth: true });
+  }, [location.key, location.pathname]);
+
+  // 把 pendingScroll 落到实处。区块高度由异步数据撑开，两件事都会变：
+  // 锚点的位置会往下漂，页面还没被撑够高时浏览器会把滚动夹在底部。
+  // 所以按帧轮询，两个条件都满足才收手：目标连续几帧不动了，且真的滚到了
+  // (或已经到页面底部)。目标漂了就重新对准；被夹住(位置不动又没到位)就重发。
+  // 3 秒兜底，避免锚点始终不出现时死循环。
+  useEffect(() => {
+    if (!pendingScroll || reading) return undefined;
+    const { id, smooth } = pendingScroll;
+    const startedAt = Date.now();
+    let raf = 0;
+    let lastTop = null;
+    let stableFrames = 0;
+    let idleFrames = 0;
+    let lastY = window.scrollY;
+    const step = () => {
+      // 定位期间不让滚动监听改 URL —— 否则中途经过的区块会把它冲掉。
+      spyFrozenUntilRef.current = Date.now() + SPY_FREEZE_MS;
+      const el = document.getElementById(id);
+      if (el) {
+        const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - SCROLL_OFFSET);
+        const moved = lastTop === null || Math.abs(top - lastTop) >= 1;
+        lastTop = top;
+        stableFrames = moved ? 0 : stableFrames + 1;
+
+        const y = window.scrollY;
+        idleFrames = Math.abs(y - lastY) >= 1 ? 0 : idleFrames + 1;
+        lastY = y;
+
+        const maxY = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight,
+        );
+        const arrived = Math.abs(y - top) <= 2 || y >= maxY - 2;
+
+        if (moved || (!arrived && idleFrames >= 6)) {
+          idleFrames = 0;
+          window.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+        }
+        if (stableFrames >= 4 && arrived) {
+          setPendingScroll(null);
+          return;
+        }
+      }
+      if (Date.now() - startedAt > 3000) {
+        setPendingScroll(null);
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [pendingScroll, reading]);
+
+  // 手动滚动时把 URL 同步成当前区块 —— 用 replace，不往历史里灌垃圾。
+  // IntersectionObserver 只当「该重算了」的触发器，落哪个区块由实际
+  // 几何位置决定(取顶栏线之上最靠下的那个)，不依赖回调里的 entries。
+  useEffect(() => {
+    if (reading || pendingScroll) return undefined;
+    if (typeof IntersectionObserver !== 'function') return undefined;
+    const els = SECTION_IDS
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+    // 锚点是异步数据撑出来的，第一次绑定时可能还缺几个：隔一会儿重绑，
+    // 最多重试若干次(有的区块本来就可能不渲染，比如 now 为空时)。
+    let retry = 0;
+    if (els.length < SECTION_IDS.length && spyRebindTriesRef.current < 12) {
+      spyRebindTriesRef.current += 1;
+      retry = setTimeout(() => setSpyRebindTick((t) => t + 1), 400);
+    }
+    if (els.length === 0) return () => clearTimeout(retry);
+
+    const recompute = () => {
+      if (Date.now() < spyFrozenUntilRef.current) return;
+      const line = window.scrollY + SCROLL_OFFSET + 40;
+      const maxY = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      // 最后一个区块常常离页面底部不足一屏，判定线永远够不着它。
+      // 滚到底了就直接算最靠下的那个，否则 /contact 永远选不中。
+      const atBottom = window.scrollY >= maxY - 2;
+      let current = null;
+      let bestTop = -Infinity;
+      let lastId = null;
+      let lastTop = -Infinity;
+      for (const el of els) {
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        if (top > lastTop) {
+          lastTop = top;
+          lastId = el.id;
+        }
+        if (top <= line && top > bestTop) {
+          bestTop = top;
+          current = el.id;
+        }
+      }
+      if (atBottom && lastId) current = lastId;
+      const nextPath = current ? `/${current}` : '/';
+      if (nextPath === window.location.pathname) return;
+      spyNavRef.current = true;
+      navigate(
+        { pathname: nextPath, search: window.location.search },
+        { replace: true },
+      );
+    };
+
+    const io = new IntersectionObserver(recompute, {
+      rootMargin: `-${SCROLL_OFFSET + 40}px 0px 0px 0px`,
+      threshold: [0, 1],
+    });
+    for (const el of els) io.observe(el);
+
+    // IO 只在元素跨过观察带时才响；一次跳很远(锚点点击、拖滚动条、
+    // 页内 hash 跳转)会整段跳过那条带子，所以再挂个按帧节流的 scroll
+    // 兜底。两条路都只是"该重算了"的信号，结论仍由 recompute 给。
+    let scrollRaf = 0;
+    const onScroll = () => {
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0;
+        recompute();
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    return () => {
+      clearTimeout(retry);
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      window.removeEventListener('scroll', onScroll);
+      io.disconnect();
+    };
+  }, [reading, pendingScroll, navigate, posts.length, postsLoading, siteData, spyRebindTick]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -298,7 +507,7 @@ export default function App() {
         theme={theme}
         setTheme={setTheme}
         onOpenPalette={() => setPaletteOpen(true)}
-        onNav={(v) => { if (v === 'home') closePost(); }}
+        onNav={goSection}
       />
       {Page}
       <Palette

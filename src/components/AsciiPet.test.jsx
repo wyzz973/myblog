@@ -296,4 +296,55 @@ describe('AsciiPet', () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body).mode).toBe('article_finished');
     vi.useRealTimers();
   });
+
+  describe('初始落点', () => {
+    // jsdom 视口固定 1024×768。
+    it('没有拖拽记忆时落在右下角，且不压在正文上', async () => {
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      const pet = document.querySelector('.clawd-pet');
+      const left = parseFloat(pet.style.left);
+      const top = parseFloat(pet.style.top);
+      // 右下角：横向过了视口右半边，纵向过了下半屏。
+      expect(left).toBeGreaterThan(window.innerWidth / 2);
+      expect(top).toBeGreaterThan(window.innerHeight / 2);
+      // 距下留出 statusline / 页脚的空间，也别掉出视口。
+      expect(window.innerHeight - top).toBeGreaterThanOrEqual(140);
+      expect(left).toBeLessThanOrEqual(window.innerWidth - 120);
+      // 不能落进「贴边转 mini」区，否则单击宠物就会缩成 mini。
+      expect(left).toBeLessThanOrEqual(window.innerWidth - 160);
+    });
+
+    it('localStorage 里存过位置就用存的值', async () => {
+      store.set('pet.pos', JSON.stringify({ x: 210, y: 130 }));
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      const pet = document.querySelector('.clawd-pet');
+      expect(pet.style.left).toBe('210px');
+      expect(pet.style.top).toBe('130px');
+    });
+
+    it('窗口变小后把宠物夹回视口内', async () => {
+      store.set('pet.pos', JSON.stringify({ x: 900, y: 600 }));
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      const pet = document.querySelector('.clawd-pet');
+      expect(pet.style.left).toBe('900px');
+
+      act(() => {
+        window.innerWidth = 500;
+        window.innerHeight = 400;
+        window.dispatchEvent(new Event('resize'));
+      });
+
+      expect(parseFloat(pet.style.left)).toBe(500 - 120);
+      expect(parseFloat(pet.style.top)).toBe(400 - 140);
+
+      window.innerWidth = 1024;
+      window.innerHeight = 768;
+    });
+  });
 });

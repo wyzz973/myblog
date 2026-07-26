@@ -50,6 +50,39 @@ const LEGACY_BODY_MAP = {
   robot: 'robot',
 };
 
+// 拖拽夹取用的宠物占位（沿用原有数值，别动，改了拖拽手感会变）。
+const PET_BOX_W = 120;
+const PET_BOX_H = 140;
+// sprite 实测尺寸：16 字宽 × 13px 等宽字体 ≈ 128px；5 行 sprite + 影子 + 状态条 ≈ 112px。
+const PET_ART_W = 128;
+const PET_ART_H = 112;
+// onPointerUp 里松手位置越过 innerWidth - 这个值就贴边收成 mini。
+const MINI_SNAP_INSET = 160;
+
+// 把任意坐标夹回视口内，初始落点、拖拽和窗口 resize 共用同一套边界。
+function clampPos({ x, y }) {
+  return {
+    x: Math.max(-40, Math.min(window.innerWidth - PET_BOX_W, Number(x) || 0)),
+    y: Math.max(0, Math.min(window.innerHeight - PET_BOX_H, Number(y) || 0)),
+  };
+}
+
+// 没有 localStorage 记忆时的落点：视口右下角空地，避开正文和文章列表。
+function defaultPos() {
+  if (window.innerWidth <= 720) {
+    // 移动端默认 mini 贴边,y 抬高一点避开底部内容;x 交给 clampPos。
+    return clampPos({ x: window.innerWidth - 60, y: window.innerHeight - 150 });
+  }
+  // 想要距右 24px，但 x 不能越过贴边转 mini 的阈值 —— 落在那一带的话，
+  // 在宠物身上单击一下（onPointerUp 一律做这个判断）就会直接缩成 mini。
+  const x = Math.min(
+    window.innerWidth - PET_ART_W - 24,
+    window.innerWidth - MINI_SNAP_INSET - 4,
+  );
+  // 距下 96px：给 statusline 和页脚让位。
+  return clampPos({ x, y: window.innerHeight - PET_ART_H - 96 });
+}
+
 function renderSprite(frame, eye) {
   return frame.map((line) => line.replaceAll('{E}', eye)).join('\n');
 }
@@ -116,20 +149,14 @@ export default function AsciiPet({ hint = null }) {
   const [frame, setFrame] = useState(0);
   const [speech, setSpeech] = useState(null);
   const [pos, setPos] = useState(() => {
+    // 用户拖过的位置优先 —— 只有没有记忆时才用默认落点。
     const saved = localStorage.getItem('pet.pos');
     if (saved) {
       try {
-        const parsed = JSON.parse(saved);
-        return {
-          x: Math.max(-40, Math.min(window.innerWidth - 120, Number(parsed.x) || 0)),
-          y: Math.max(0, Math.min(window.innerHeight - 140, Number(parsed.y) || 0)),
-        };
+        return clampPos(JSON.parse(saved));
       } catch (_) { /* fall through */ }
     }
-    if (window.innerWidth <= 720) {
-      return { x: window.innerWidth - 60, y: window.innerHeight - 110 };
-    }
-    return { x: window.innerWidth - 220, y: window.innerHeight - 260 };
+    return defaultPos();
   });
   const posRef = useRef(pos);
   const [mini, setMini] = useState(() => {
@@ -166,6 +193,19 @@ export default function AsciiPet({ hint = null }) {
 
   useEffect(() => {
     return () => clearTimeout(longPressTimer.current);
+  }, []);
+
+  // 窗口变小后旧坐标可能已经在视口外了，夹回来。
+  useEffect(() => {
+    const onResize = () => {
+      const prev = posRef.current;
+      const next = clampPos(prev);
+      if (next.x === prev.x && next.y === prev.y) return;
+      posRef.current = next;
+      setPos(next);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   const getScene = () => {
@@ -299,9 +339,10 @@ export default function AsciiPet({ hint = null }) {
       dragMoved.current = true;
       clearTimeout(longPressTimer.current);
     }
-    const nx = Math.max(-40, Math.min(window.innerWidth - 120, e.clientX - dragOffset.current.x));
-    const ny = Math.max(0, Math.min(window.innerHeight - 140, e.clientY - dragOffset.current.y));
-    const next = { x: nx, y: ny };
+    const next = clampPos({
+      x: e.clientX - dragOffset.current.x,
+      y: e.clientY - dragOffset.current.y,
+    });
     posRef.current = next;
     setPos(next);
   };
@@ -317,7 +358,7 @@ export default function AsciiPet({ hint = null }) {
     dragging.current = false;
     try { petRef.current.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
     const latestPos = posRef.current;
-    if (latestPos.x > window.innerWidth - 160) {
+    if (latestPos.x > window.innerWidth - MINI_SNAP_INSET) {
       setMini(true);
       localStorage.setItem('pet.mini', '1');
       const next = { x: window.innerWidth - 60, y: latestPos.y };
@@ -333,6 +374,21 @@ export default function AsciiPet({ hint = null }) {
   };
 
   const handleClick = () => {
+    // mini(贴边/移动端默认)状态下所有互动 UI 都不渲染,单击的唯一
+    // 合理语义是「展开」:弹回屏内并退出 mini —— 否则手机上除了拖它
+    // 没有任何交互入口。
+    if (mini) {
+      const next = clampPos({
+        x: window.innerWidth - PET_ART_W - 24 - MINI_SNAP_INSET / 2,
+        y: posRef.current.y,
+      });
+      posRef.current = next;
+      setPos(next);
+      setMini(false);
+      localStorage.setItem('pet.mini', '0');
+      localStorage.setItem('pet.pos', JSON.stringify(next));
+      return;
+    }
     clickCount.current += 1;
     clearTimeout(clickTimer.current);
     clickTimer.current = setTimeout(() => {

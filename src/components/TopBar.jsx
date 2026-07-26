@@ -9,33 +9,28 @@ function Logo({ github }) {
   );
 }
 
-function scrollToId(id) {
-  const el = document.getElementById(id);
-  if (el) {
-    const y = el.getBoundingClientRect().top + window.scrollY - 80;
-    window.scrollTo({ top: y, behavior: 'smooth' });
-  }
-}
-
 export default function TopBar({ theme, setTheme, onOpenPalette, onNav }) {
   const { data: site } = useSite();
+  // 导航只负责报出目标区块，URL 同步和滚动时序都交给 App —— 区块高度
+  // 由异步数据撑开，只有 App 知道数据什么时候到齐。
   const go = (e, id) => {
+    // 允许 ⌘/ctrl+点击、中键在新标签页打开真实 URL。
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
-    onNav?.('home');
-    setTimeout(() => (id === 'top' ? window.scrollTo({ top: 0, behavior: 'smooth' }) : scrollToId(id)), 50);
+    onNav?.(id);
   };
   return (
     <header className="topbar">
-      <a className="brand" href="#" onClick={(e) => go(e, 'top')}>
+      <a className="brand" href="/" onClick={(e) => go(e, 'top')}>
         <Logo github={site?.github} />
         <span>my<span className="accent">blog</span></span>
       </a>
       <nav>
-        <a href="#top" onClick={(e) => go(e, 'top')}>~/</a>
-        <a href="#writing" onClick={(e) => go(e, 'writing')}>/writing</a>
-        <a href="#projects" onClick={(e) => go(e, 'projects')}>/projects</a>
-        <a href="#now" onClick={(e) => go(e, 'now')}>/now</a>
-        <a href="#contact" onClick={(e) => go(e, 'contact')}>/contact</a>
+        <a href="/" onClick={(e) => go(e, 'top')}>~/</a>
+        <a href="/writing" onClick={(e) => go(e, 'writing')}>/writing</a>
+        <a href="/projects" onClick={(e) => go(e, 'projects')}>/projects</a>
+        <a href="/now" onClick={(e) => go(e, 'now')}>/now</a>
+        <a href="/contact" onClick={(e) => go(e, 'contact')}>/contact</a>
       </nav>
       <div className="spacer" />
       <span className="row" style={{ gap: 6 }}>

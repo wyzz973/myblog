@@ -272,13 +272,16 @@ function ContribGraph({ grid, counts, months: monthsProp }) {
 
 function PostRowA({ p, focused, onClick }) {
   const isZh = p.lang === 'zh';
+  // subtitle 可能是 null 或空串（接口对没写副题的文章返回 null）。
+  // 分隔破折号必须跟着副题一起出现，否则标题后会挂一个孤零零的「—」。
+  const subtitle = (p.subtitle || '').trim();
   return (
     <div className={`post-row ${focused ? 'focus' : ''}`} onClick={onClick}>
       <span className="n">#{p.n}</span>
       <span className="date">{p.date}</span>
       <span className="title">
         <span className={isZh ? 'zh' : ''}>{p.title}</span>
-        <span className="sub">— {p.subtitle}</span>
+        {subtitle && <span className="sub">— {subtitle}</span>}
       </span>
       <span className={`tag t-${p.tag}`}>{p.tag}</span>
       <span className="read" title="estimated read time">
@@ -362,7 +365,8 @@ export default function HomeA({ posts, tags, activeTag, setTag, focusIdx, onOpen
               <div className="desc">{p.desc}</div>
               <div className="meta">
                 <span>{p.lang}</span>
-                <span className="stars">★ {p.stars}</span>
+                {/* 0 星不值得占一格琥珀色高亮，直接不渲染 */}
+                {Number(p.stars) > 0 && <span className="stars">★ {p.stars}</span>}
                 <span className="right">{p.status}</span>
               </div>
             </a>

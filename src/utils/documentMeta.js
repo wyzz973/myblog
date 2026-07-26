@@ -28,12 +28,34 @@ function upsertMeta(selector, attr, value) {
   return previous;
 }
 
+// canonical / og:url 用「不带 query 的当前路径」：`/?tag=devtools` 是首页的
+// 一个筛选视图，不是独立页面，带上 query 会让爬虫把每个 tag 当成重复内容。
+function currentUrl() {
+  const { origin, pathname } = window.location;
+  return `${origin}${pathname}`;
+}
+
+function upsertCanonical(href) {
+  const head = document.head;
+  if (!head) return;
+  let el = head.querySelector('link[rel="canonical"]');
+  if (!el) {
+    el = document.createElement('link');
+    el.setAttribute('rel', 'canonical');
+    head.appendChild(el);
+  }
+  el.setAttribute('href', href);
+}
+
 export function setDocumentMeta({ title, description, type = 'website', image } = {}) {
   const t = title || DEFAULTS.title;
   const d = description || DEFAULTS.description;
   const previous = {};
   previous.title = document.title;
   document.title = t;
+  const url = currentUrl();
+  upsertCanonical(url);
+  previous.ogUrl = upsertMeta('meta[property="og:url"]', 'property', url);
   previous.ogTitle = upsertMeta('meta[property="og:title"]', 'property', t);
   previous.ogDesc = upsertMeta('meta[property="og:description"]', 'property', d);
   previous.ogType = upsertMeta('meta[property="og:type"]', 'property', type);

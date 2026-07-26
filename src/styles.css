@@ -3348,6 +3348,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     font-size: 11px;
   }
 
+  /* 五个导航胶囊在 375px 下会溢出 ~13px，末项 /contact 被切一半，
+     看起来像坏掉而不是"可以横滑"。收紧间距让它们刚好排满一行。 */
+  .topbar nav {
+    gap: 6px;
+  }
+
+  .topbar nav a {
+    padding-inline: 7px;
+  }
+
   .wrap,
   .hero-inner,
   .reader-layout,
@@ -3359,12 +3369,18 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     display: grid;
   }
 
+  /* 单列会把四张统计卡叠成 240px，正文标题被挤出首屏。保持两列。 */
   .toc-stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .reader-hero h1 {
     font-size: 30px;
+  }
+
+  /* name / email 并排各剩 163px，email 的 placeholder 会被截断。 */
+  .comment-form-row {
+    flex-direction: column;
   }
 
   .reader-body,
@@ -3396,4 +3412,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     width: 100%;
     justify-content: space-between;
   }
+}
+
+/* ── 无障碍:系统「减弱动效」全局兜底(公开站此前零命中) ────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 触控设备:宠物聊天开关放大到接近 44px 触控目标 */
+@media (pointer: coarse) {
+  .pet-chat-toggle { width: 34px; height: 34px; font-size: 14px; }
 }

@@ -96,6 +96,45 @@ async def test_atom_feed_returns_well_formed(client, seeded_post):
     ET.fromstring(body)
 
 
+async def test_atom_feed_has_author_and_published(client, seeded_post):
+    """Atom requires an author; readers sort on <published>."""
+    import xml.etree.ElementTree as ET
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    root = ET.fromstring((await client.get("/api/feed.xml")).text)
+
+    author = root.find("a:author/a:name", ns)
+    assert author is not None and (author.text or "").strip()
+    title = root.find("a:title", ns)
+    assert title is not None and (title.text or "").strip()
+
+    entry = next(
+        e for e in root.findall("a:entry", ns)
+        if seeded_post in (e.find("a:id", ns).text or "")
+    )
+    assert entry.find("a:published", ns) is not None
+    assert entry.find("a:updated", ns) is not None
+
+
+async def test_atom_feed_omits_empty_summary(client, seeded_post):
+    """A post with no summary/tldr shouldn't emit a blank <summary>."""
+    import xml.etree.ElementTree as ET
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    root = ET.fromstring((await client.get("/api/feed.xml")).text)
+    for e in root.findall("a:entry", ns):
+        summary = e.find("a:summary", ns)
+        assert summary is None or (summary.text or "").strip()
+
+
+async def test_sitemap_root_carries_lastmod(client, seeded_post):
+    """The site root entry tracks the newest published post."""
+    import xml.etree.ElementTree as ET
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    root = ET.fromstring((await client.get("/api/sitemap.xml")).text)
+    first = root.find("s:url", ns)
+    assert first.find("s:loc", ns).text.endswith("/")
+    assert first.find("s:lastmod", ns) is not None
+
+
 async def test_atom_feed_is_publicly_accessible(client, seeded_post):
     """No auth required — search engines / RSS readers don't sign in."""
     r = await client.get("/api/feed.xml")

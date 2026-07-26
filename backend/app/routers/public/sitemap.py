@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
-from app.models import Post
+from app.models import Post, SiteMeta
 
 router = APIRouter()
 
@@ -37,6 +37,28 @@ def _ts(d) -> str:
         return d.astimezone(UTC).isoformat()
     # plain date — assume start-of-day UTC
     return datetime.combine(d, time.min, tzinfo=UTC).isoformat()
+
+
+async def _site_identity(s: AsyncSession, base: str) -> tuple[str, str, str]:
+    """(feed title, subtitle, author name) from site_meta, with fallbacks.
+
+    Atom requires a non-empty title and an author, so every value degrades
+    to the site host rather than to an empty element — an install that
+    hasn't filled in site_meta still emits a feed readers accept.
+    """
+    sm = (
+        await s.execute(select(SiteMeta).where(SiteMeta.id == 1))
+    ).scalar_one_or_none()
+    if sm is None:
+        return base, "", base
+    title = sm.name_en or sm.name or sm.handle or base
+    author = sm.name or sm.name_en or sm.handle or title
+    return title, sm.tagline or "", author
+
+
+def _attr(value: str) -> str:
+    """Escape for an XML attribute — `escape()` alone leaves quotes intact."""
+    return escape(value, {'"': "&quot;", "'": "&apos;"})
 
 
 def _xml(content: str) -> Response:
@@ -59,11 +81,19 @@ async def sitemap(s: AsyncSession = Depends(get_session)) -> Response:
         )
     ).scalars().all()
 
+    # The site root changes whenever the newest post does, so give it the
+    # same lastmod — a bare <loc> makes crawlers re-fetch on their own
+    # schedule instead of following the feed.
+    root_last = (rows[0].updated_at or rows[0].date) if rows else None
+    root_url = f"<url><loc>{escape(base)}/</loc>"
+    if root_last is not None:
+        root_url += f"<lastmod>{escape(_ts(root_last))}</lastmod>"
+    root_url += "</url>"
+
     parts: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        # Site root
-        f"<url><loc>{escape(base)}/</loc></url>",
+        root_url,
     ]
     for r in rows:
         loc = f"{base}/p/{r.id}"
@@ -100,28 +130,40 @@ async def atom_feed(s: AsyncSession = Depends(get_session)) -> Response:
     else:
         head_updated = datetime.now(UTC).isoformat()
 
+    feed_title, feed_subtitle, author = await _site_identity(s, base)
+
     parts: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<feed xmlns="http://www.w3.org/2005/Atom">',
-        f"<title>{escape(base)}</title>",
+        f"<title>{escape(feed_title)}</title>",
+    ]
+    if feed_subtitle:
+        parts.append(f"<subtitle>{escape(feed_subtitle)}</subtitle>")
+    parts += [
         f"<id>{escape(feed_id)}</id>",
-        f'<link rel="alternate" type="text/html" href="{escape(base)}/"/>',
-        f'<link rel="self" type="application/atom+xml" href="{escape(base)}/api/feed.xml"/>',
+        f'<link rel="alternate" type="text/html" href="{_attr(base)}/"/>',
+        f'<link rel="self" type="application/atom+xml" href="{_attr(base)}/api/feed.xml"/>',
         f"<updated>{escape(head_updated)}</updated>",
+        f"<author><name>{escape(author)}</name></author>",
     ]
     for r in rows:
         url = f"{base}/p/{r.id}"
         when = _ts(r.updated_at or r.date)
         summary = r.summary or r.tldr or ""
-        parts.append(
+        entry = (
             "<entry>"
             f"<id>{escape(url)}</id>"
             f"<title>{escape(r.title)}</title>"
-            f'<link rel="alternate" type="text/html" href="{escape(url)}"/>'
+            f'<link rel="alternate" type="text/html" href="{_attr(url)}"/>'
+            f"<published>{escape(_ts(r.date))}</published>"
             f"<updated>{escape(when)}</updated>"
-            f"<summary>{escape(summary)}</summary>"
-            "</entry>"
         )
+        # An empty <summary> is legal but reads as a blank line in most
+        # readers — omit it and let them fall back to the title.
+        if summary:
+            entry += f'<summary type="text">{escape(summary)}</summary>'
+        entry += "</entry>"
+        parts.append(entry)
     parts.append("</feed>")
     return _xml("".join(parts))
 
