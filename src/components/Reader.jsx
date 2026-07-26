@@ -5,6 +5,7 @@ import { sendHit } from '../utils/beacon.js';
 import CopyText from './CopyText.jsx';
 import ReaderAdminBar from './ReaderAdminBar.jsx';
 import Avatar from './Avatar.jsx';
+import Comments from './Comments.jsx';
 
 function renderInline(items) {
   if (!items) return null;
@@ -486,6 +487,8 @@ export default function Reader({ post: postSummary, onBack, onOpenPost, onSelect
               )}
             </div>
           </div>
+
+          <Comments postId={post.id} enabled={post.comments_enabled !== false} />
 
           {related.length > 0 && (
             <div className="reader-related">

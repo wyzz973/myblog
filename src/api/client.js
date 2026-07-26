@@ -40,6 +40,12 @@ export const api = {
       return request(`/posts/${id}${q}`);
     },
     like: (id) => request(`/posts/${id}/like`, { method: 'POST' }),
+    comments: (id) => request(`/posts/${id}/comments`),
+    addComment: (id, { who, email, body }) =>
+      request(`/posts/${id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ who, email, body }),
+      }),
   },
   now: () => request('/now'),
 };

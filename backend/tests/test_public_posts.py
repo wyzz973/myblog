@@ -77,4 +77,8 @@ async def test_posts_list_lang_filter(client):
 
 async def test_posts_list_excludes_drafts(client):
     r = await client.get("/api/posts")
-    assert all(p.get("status", "published") == "published" for p in r.json()["items"])
+    # Public list rows serialize status as null (only the admin list
+    # populates it), so normalize null → "published" before asserting.
+    assert all(
+        (p.get("status") or "published") == "published" for p in r.json()["items"]
+    )

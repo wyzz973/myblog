@@ -87,6 +87,7 @@ async def get_post(
         tldr=post.tldr, body=post.body_json,
         likes=await likes.get_count(s, post_id=post.id),
         word_count=post.word_count,
+        comments_enabled=post.comments_enabled,
     )
 
 

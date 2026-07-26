@@ -44,3 +44,8 @@ export const usePost = (id, opts = {}) =>
     [id, opts.previewToken],
   );
 export const useNow = () => useResource(() => api.now());
+export const usePostComments = (postId) =>
+  useResource(
+    () => (postId ? api.posts.comments(postId) : Promise.resolve(null)),
+    [postId],
+  );
