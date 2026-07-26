@@ -5,6 +5,7 @@ import CommandPalette from './CommandPalette.jsx';
 import ShortcutsHelp from './ShortcutsHelp.jsx';
 import useGlobalShortcuts from './useGlobalShortcuts.js';
 import UIProvider from './ui/UIProvider.jsx';
+import PetWidget from './ui/PetWidget.jsx';
 import { postsApi } from '../api/posts.js';
 import { apiAdmin, getToken } from '../api/admin.js';
 import './admin.css';
@@ -113,10 +114,6 @@ function findCrumb(pathname) {
   return { ...ROUTE_INDEX[best], route: best, tail: tailLabel(pathname, best) };
 }
 
-// 侧栏底部的 ASCII 宠物:待办多时睁眼盯着你，清空时打盹。
-function petFace(pending) {
-  return pending > 0 ? '( o.o )' : '( -.- )';
-}
 
 export default function Layout() {
   const { email, logout } = useAuth();
@@ -219,7 +216,7 @@ export default function Layout() {
           <span className="a-brand-dot" />
           <b>myblog</b>
         </div>
-        <nav aria-label="admin navigation">
+        <nav aria-label="admin navigation" className="a-side-scroll">
           {NAV_GROUPS.map((group) => (
             <div key={group.key} className="a-nav-group" data-testid={`nav-group-${group.key}`}>
               <div className="a-nav-group-label">{group.label}</div>
@@ -247,13 +244,7 @@ export default function Layout() {
             </div>
           ))}
         </nav>
-        <div className="a-side-pet" aria-hidden="true">
-          <pre>{` /\\_/\\\n${petFace(pendingComments)}`}</pre>
-          <div className="a-side-pet-meta">
-            <b>小绿</b>
-            {pendingComments > 0 ? `盯着 ${pendingComments} 条待审评论` : '在打盹'}
-          </div>
-        </div>
+        <PetWidget pending={pendingComments} />
       </aside>
 
       <div className="admin-main">
@@ -309,9 +300,19 @@ export default function Layout() {
       </div>
 
       <footer className="a-statusline" data-testid="statusline">
-        <span className={`a-sl-mode${pendingComments > 0 ? ' attention' : ''}`}>
-          {pendingComments > 0 ? `待办 ${pendingComments}` : '就绪'}
-        </span>
+        {pendingComments > 0 ? (
+          <button
+            type="button"
+            className="a-sl-mode attention"
+            onClick={() => navigate('/admin/comments')}
+            title="去处理待审评论"
+            data-testid="statusline-mode"
+          >
+            待办 {pendingComments}
+          </button>
+        ) : (
+          <span className="a-sl-mode" data-testid="statusline-mode">就绪</span>
+        )}
         <span className="a-sl-seg">~{location.pathname}</span>
         <span className="a-sl-right">
           {pendingComments > 0 && (
