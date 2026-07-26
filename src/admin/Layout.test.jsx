@@ -10,6 +10,12 @@ vi.mock('./AuthContext.jsx', () => ({
   }),
 }));
 
+// 右下角挂的是公开站的完整 AsciiPet(fetch/localStorage/物种目录都有
+// 自己的测试);Layout 的测试只关心布局壳,这里桩掉。
+vi.mock('../components/AsciiPet.jsx', () => ({
+  default: () => null,
+}));
+
 function renderAt(path) {
   return render(
     <MemoryRouter initialEntries={[path]}>

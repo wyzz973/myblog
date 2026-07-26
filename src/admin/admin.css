@@ -147,17 +147,7 @@ body:has(.admin-shell) .ambient-noise { display: none; }
   display: flex;
   gap: 10px;
   align-items: center;
-  /* 现在是可点的聊天入口 */
-  width: 100%;
-  background: none;
-  border-left: none; border-right: none; border-bottom: none;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  border-radius: 0;
 }
-.a-side-pet:hover .a-side-pet-meta b { color: var(--acc); }
 .a-side-pet pre {
   font-family: var(--mono);
   font-size: 10px;
@@ -621,101 +611,6 @@ a.a-quiet:hover { border-color: var(--line2); }
 }
 .a-act-what em { color: var(--ink); font-style: normal; }
 .a-act-ago { font-family: var(--mono); font-size: 11px; color: var(--ink3); }
-
-/* ── 后台宠物聊天窗 ───────────────────────────────────────────── */
-.a-petwidget {
-  /* 挂在 body 下的 portal:变量取不到 .admin-shell 的令牌,自带一份 */
-  --bg1: #12141a;
-  --bg3: #20242e;
-  --line: #262a34;
-  --line2: #303542;
-  --ink: #e9eaee;
-  --ink2: #a6aab4;
-  --ink3: #6b7078;
-  --acc: #57d993;
-  --acc-dim: rgba(87, 217, 147, 0.14);
-  --sans: -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
-  --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, monospace;
-  font-family: var(--sans);
-  font-size: 14px;
-  color: var(--ink);
-  position: fixed;
-  left: 236px;
-  bottom: 42px;
-  z-index: 300;
-  width: 340px;
-  max-height: min(520px, calc(100vh - 80px));
-  display: flex;
-  flex-direction: column;
-  background: var(--bg1);
-  border: 1px solid var(--line2);
-  border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
-}
-.a-petwidget-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-}
-.a-petwidget-head pre {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--acc);
-}
-.a-petwidget-head b { font-size: 13px; }
-.a-petwidget-head .a-muted { font-family: var(--mono); font-size: 10px; }
-.a-petwidget-head .a-btn { margin-left: auto; }
-.a-petwidget-list {
-  flex: 1;
-  min-height: 180px;
-  overflow-y: auto;
-  padding: 14px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.a-petwidget-msg { display: flex; gap: 8px; align-items: flex-end; }
-.a-petwidget-msg pre {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--acc);
-  flex: none;
-}
-.a-petwidget-msg .bubble {
-  max-width: 78%;
-  padding: 7px 11px;
-  border-radius: 12px;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  animation: a-fade-up 0.18s ease-out both;
-}
-.a-petwidget-msg.pet .bubble {
-  background: var(--acc-dim);
-  border-bottom-left-radius: 4px;
-}
-.a-petwidget-msg.user {
-  justify-content: flex-end;
-}
-.a-petwidget-msg.user .bubble {
-  background: var(--bg3);
-  border-bottom-right-radius: 4px;
-}
-.a-petwidget-input {
-  display: flex;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--line);
-}
-@media (max-width: 767px) {
-  .a-petwidget { left: 12px; right: 12px; width: auto; }
-}
 
 /* ── 杂项 ─────────────────────────────────────────────────────── */
 /* 行内链接(表格下钻、面板内跳转)——默认继承色太隐形 */

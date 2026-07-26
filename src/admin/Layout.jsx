@@ -5,7 +5,9 @@ import CommandPalette from './CommandPalette.jsx';
 import ShortcutsHelp from './ShortcutsHelp.jsx';
 import useGlobalShortcuts from './useGlobalShortcuts.js';
 import UIProvider from './ui/UIProvider.jsx';
-import PetWidget from './ui/PetWidget.jsx';
+// 博客页同款宠物:动画 ASCII 本体 + 气泡 + 内置聊天,自带 fixed 定位与
+// 拖拽。species 目录在 main.jsx 启动时已加载,这里直接挂载即可。
+import AsciiPet from '../components/AsciiPet.jsx';
 import { postsApi } from '../api/posts.js';
 import { apiAdmin, getToken } from '../api/admin.js';
 import './admin.css';
@@ -244,8 +246,17 @@ export default function Layout() {
             </div>
           ))}
         </nav>
-        <PetWidget pending={pendingComments} />
+        <div className="a-side-pet" aria-hidden="true">
+          <pre>{` /\\_/\\\n${pendingComments > 0 ? '( o.o )' : '( -.- )'}`}</pre>
+          <div className="a-side-pet-meta">
+            <b>小绿</b>
+            {pendingComments > 0 ? `盯着 ${pendingComments} 条待审评论` : '在右下角晃悠'}
+          </div>
+        </div>
       </aside>
+
+      {/* 右下角的真宠物 —— 与公开站完全同一只(点它说话/聊天/拖动) */}
+      <AsciiPet />
 
       <div className="admin-main">
         <header className="a-topbar">
