@@ -140,6 +140,9 @@ function HitsChart({ series }) {
   const height = 180;
   const padX = 24;
   const padY = 16;
+  // 悬停交互:hover 存当前柱的下标;命中区是整列(比柱子本身宽、
+  // 贯穿全高),鼠标不必精确压在细柱上。
+  const [hover, setHover] = useState(null);
 
   const data = useMemo(() => series.map((p) => ({
     date: p.date,
@@ -170,15 +173,25 @@ function HitsChart({ series }) {
   const baselineY = height - padY;
   const tickH = 2;
 
+  const hovered = hover != null ? data[hover] : null;
+  const slotW = data.length === 1 ? barW : barW + barGap;
+  const hoverX = hover != null
+    ? barX0 + hover * (data.length === 1 ? 0 : slotW) + barW / 2
+    : 0;
+  const hoverBarH = hovered ? (hovered.hits / max) * innerH : 0;
+
   return (
     // viewBox 等比缩放:不设上限宽度的话,宽屏上 180 高的图会被吹到 400+px,
     // 里面的字号和柱宽全跟着放大。880px 上限 ≈ 220px 渲染高,密度刚好。
-    <div style={{ maxWidth: 880 }}>
+    // 外层 relative:tooltip 是 HTML 浮层,用 viewBox 坐标换算成百分比定位,
+    // 跟着 SVG 一起缩放不会漂。
+    <div style={{ maxWidth: 880, position: 'relative' }}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
         role="img"
         aria-label={`每日访问，${data.length} 天，最高 ${max}`}
+        onMouseLeave={() => setHover(null)}
       >
         <line
           x1={padX}
@@ -188,36 +201,57 @@ function HitsChart({ series }) {
           stroke="var(--line)"
           strokeWidth="1"
         />
+        {/* 悬停参考线:从柱顶延伸到顶部,弱化为虚线 */}
+        {hovered && (
+          <line
+            x1={hoverX}
+            x2={hoverX}
+            y1={padY}
+            y2={baselineY - (hovered.hits > 0 ? hoverBarH : tickH)}
+            stroke="var(--line2)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+            pointerEvents="none"
+          />
+        )}
         {data.map((d, i) => {
           const h = (d.hits / max) * innerH;
-          const x = barX0 + i * (data.length === 1 ? 0 : (barW + barGap));
+          const x = barX0 + i * (data.length === 1 ? 0 : slotW);
           const y = baselineY - h;
-          if (d.hits === 0) {
-            return (
-              <rect
-                key={`${d.date}-${i}`}
-                x={x}
-                y={baselineY - tickH}
-                width={Math.max(1, barW)}
-                height={tickH}
-                fill="var(--line2)"
-              >
-                <title>{`${d.date}: 0`}</title>
-              </rect>
-            );
-          }
+          const active = hover === i;
           return (
-            <rect
-              key={`${d.date}-${i}`}
-              x={x}
-              y={y}
-              width={barW}
-              height={h}
-              fill="var(--acc)"
-              opacity={0.85}
-            >
-              <title>{`${d.date}: ${d.hits}`}</title>
-            </rect>
+            <g key={`${d.date}-${i}`}>
+              {d.hits === 0 ? (
+                <rect
+                  x={x}
+                  y={baselineY - tickH}
+                  width={Math.max(1, barW)}
+                  height={tickH}
+                  fill={active ? 'var(--ink3)' : 'var(--line2)'}
+                  pointerEvents="none"
+                />
+              ) : (
+                <rect
+                  x={x}
+                  y={y}
+                  width={barW}
+                  height={h}
+                  fill="var(--acc)"
+                  opacity={active ? 1 : hover != null ? 0.5 : 0.85}
+                  pointerEvents="none"
+                />
+              )}
+              {/* 命中区:整列全高,宽含间隙 —— 命中目标大于图形本身 */}
+              <rect
+                x={x - barGap / 2}
+                y={padY}
+                width={slotW}
+                height={innerH}
+                fill="transparent"
+                onMouseEnter={() => setHover(i)}
+                data-testid={`hits-bar-hit-${d.date}`}
+              />
+            </g>
           );
         })}
         <text x={padX} y={padY - 2} fill="var(--ink3)" fontSize="10" fontFamily="var(--mono)">
@@ -225,6 +259,33 @@ function HitsChart({ series }) {
           {nonZero < data.length && ` · 仅 ${nonZero} / ${data.length} 天有访问`}
         </text>
       </svg>
+      {hovered && (
+        <div
+          style={{
+            position: 'absolute',
+            left: `${(hoverX / width) * 100}%`,
+            top: `${((baselineY - (hovered.hits > 0 ? hoverBarH : 0)) / height) * 100}%`,
+            transform: 'translate(-50%, calc(-100% - 8px))',
+            background: 'var(--bg3)',
+            border: '1px solid var(--line2)',
+            borderRadius: 7,
+            padding: '5px 10px',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+            zIndex: 3,
+          }}
+          data-testid="hits-tooltip"
+        >
+          <div className="a-num" style={{ fontSize: 11, color: 'var(--ink3)' }}>{hovered.date}</div>
+          <div style={{ fontSize: 13 }}>
+            <span className="a-num" style={{ color: 'var(--ink)', fontWeight: 600 }}>
+              {hovered.hits.toLocaleString()}
+            </span>
+            <span className="a-muted"> 次访问</span>
+          </div>
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
         <span className="a-num a-muted">{data[0].date}</span>
         <span className="a-num a-muted">{data[data.length - 1].date}</span>
