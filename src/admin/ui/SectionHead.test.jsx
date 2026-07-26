@@ -5,34 +5,31 @@ import Kbd from './Kbd.jsx';
 
 afterEach(() => cleanup());
 
-describe('SectionHead', () => {
-  it('renders n + title + count with the public .section-head class', () => {
+describe('SectionHead (2026-07 redesign)', () => {
+  it('renders title as h2 + right-aligned count, no numbering', () => {
     render(<SectionHead n="02" title="文章" count="42 entries" />);
     const head = screen.getByTestId('section-head-02');
-    expect(head.className).toBe('section-head');
-    // n appears with the accent <span class="n">02 /</span>
-    const n = head.querySelector('.label .n');
-    expect(n.textContent).toBe('02 /');
-    expect(head.textContent).toContain('文章');
-    expect(head.querySelector('.count').textContent).toBe('42 entries');
+    expect(head.className).toBe('a-page-head');
+    expect(head.querySelector('h2').textContent).toBe('文章');
+    // 编号退役:不再出现 "02 /" 前缀
+    expect(head.textContent).not.toContain('02 /');
+    expect(head.querySelector('.a-page-count').textContent).toBe('42 entries');
   });
 
   it('omits the count when not provided', () => {
     render(<SectionHead n="01" title="仪表盘" />);
     const head = screen.getByTestId('section-head-01');
-    expect(head.querySelector('.count')).toBeNull();
+    expect(head.querySelector('.a-page-count')).toBeNull();
   });
 
-  it('renders the lead paragraph below the rule when provided', () => {
+  it('renders the lead as the page sub-line when provided', () => {
     render(<SectionHead n="03" title="评论" lead="待审核 5 条" />);
-    expect(screen.getByText('待审核 5 条').className).toBe('section-lead');
+    expect(screen.getByText('待审核 5 条').className).toBe('a-page-sub');
   });
 
-  it('renders without the n prefix when n is missing', () => {
+  it('renders with a stable testid when n is missing', () => {
     render(<SectionHead title="孤立头" />);
-    // testid carries undefined when n is missing — fall back to class lookup
-    const head = document.querySelector('.section-head');
-    expect(head.querySelector('.label .n')).toBeNull();
+    const head = screen.getByTestId('section-head-page');
     expect(head.textContent).toContain('孤立头');
   });
 });

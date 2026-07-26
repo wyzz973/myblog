@@ -43,12 +43,12 @@ export default function ToastStack({ toasts, onDismiss }) {
 const stackStyle = {
   position: 'fixed',
   right: 18,
-  bottom: 18,
+  bottom: 44, // statusline 上方
   display: 'flex',
   flexDirection: 'column',
   gap: 8,
   zIndex: 200,
-  fontFamily: "'JetBrains Mono', monospace",
+  fontFamily: 'var(--sans, inherit)',
   pointerEvents: 'none',
 };
 const itemStyle = {

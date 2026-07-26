@@ -23,19 +23,15 @@ function renderAt(path) {
 }
 
 describe('Layout sidebar IA', () => {
-  it('renders six numbered groups', () => {
+  it('renders six labeled groups (2026-07 redesign: no numbers)', () => {
     renderAt('/admin/dashboard');
-    for (const n of ['01', '02', '03', '04', '05', '06']) {
-      const head = screen.getByTestId(`nav-group-${n}`);
-      expect(head).toBeInTheDocument();
-      // First child div is the heading row; assert it contains the number.
-      expect(head.textContent).toContain(n);
+    for (const key of ['ops', 'content', 'observe', 'brand', 'pet', 'system']) {
+      expect(screen.getByTestId(`nav-group-${key}`)).toBeInTheDocument();
     }
-    // Group labels (the workflow shape we proposed in PRD §5.2).
-    expect(screen.getAllByText('运营中枢').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('运营').length).toBeGreaterThan(0);
     expect(screen.getAllByText('内容').length).toBeGreaterThan(0);
     expect(screen.getAllByText('观察').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('首页与品牌').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('品牌').length).toBeGreaterThan(0);
     expect(screen.getAllByText('宠物').length).toBeGreaterThan(0);
     expect(screen.getAllByText('系统').length).toBeGreaterThan(0);
   });
@@ -53,11 +49,10 @@ describe('Layout sidebar IA', () => {
     }
   });
 
-  it('renders breadcrumb with group · group-name and leaf for /admin/posts', () => {
+  it('renders breadcrumb with group name and leaf for /admin/posts', () => {
     renderAt('/admin/posts');
     const crumb = screen.getByTestId('breadcrumb');
-    expect(crumb.textContent).toContain('admin');
-    expect(crumb.textContent).toContain('02');
+    expect(crumb.textContent).toContain('管理后台');
     expect(crumb.textContent).toContain('内容');
     expect(crumb.textContent).toContain('文章');
   });
@@ -65,15 +60,23 @@ describe('Layout sidebar IA', () => {
   it('resolves a sub-path like /admin/posts/__new__ back to its group', () => {
     renderAt('/admin/posts/__new__');
     const crumb = screen.getByTestId('breadcrumb');
-    expect(crumb.textContent).toContain('02');
+    expect(crumb.textContent).toContain('内容');
     expect(crumb.textContent).toContain('文章');
   });
 
-  it('renders only the ~/admin shell when path is unknown', () => {
+  it('renders only the shell crumb when path is unknown', () => {
     renderAt('/admin/unknown-route');
     const crumb = screen.getByTestId('breadcrumb');
     // No leaf appended for unmatched pages.
     expect(crumb.textContent).not.toContain('文章');
+  });
+
+  it('renders the statusline with palette + shortcut entries', () => {
+    renderAt('/admin/dashboard');
+    const sl = screen.getByTestId('statusline');
+    expect(sl.textContent).toContain('就绪');
+    expect(sl.textContent).toContain('/admin/dashboard');
+    expect(sl.textContent).toContain('命令面板');
   });
 });
 

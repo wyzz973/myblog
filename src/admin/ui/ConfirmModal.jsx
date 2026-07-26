@@ -50,7 +50,7 @@ export default function ConfirmModal({ state, onConfirm, onCancel }) {
           <button
             type="button"
             onClick={onCancel}
-            style={cancelBtnStyle}
+            className="a-btn sm"
             data-testid="confirm-cancel"
           >
             {cancelLabel}
@@ -58,7 +58,7 @@ export default function ConfirmModal({ state, onConfirm, onCancel }) {
           <button
             type="button"
             onClick={onConfirm}
-            style={destructive ? destructiveBtnStyle : primaryBtnStyle}
+            className={`a-btn sm ${destructive ? 'danger' : 'primary'}`}
             data-testid="confirm-ok"
             autoFocus
           >
@@ -72,12 +72,12 @@ export default function ConfirmModal({ state, onConfirm, onCancel }) {
 
 const panelStyle = {
   width: 'min(440px, 92vw)',
-  background: 'var(--bg-2)',
-  border: '1px solid var(--line-2)',
+  background: 'var(--bg1, var(--bg-2))',
+  border: '1px solid var(--line2, var(--line-2))',
   borderRadius: 10,
-  boxShadow: '0 20px 80px rgba(0,0,0,0.6), 0 0 0 1px var(--line)',
+  boxShadow: '0 20px 80px rgba(0,0,0,0.6)',
   overflow: 'hidden',
-  fontFamily: "'JetBrains Mono', monospace",
+  fontFamily: 'var(--sans, inherit)',
 };
 const headerStyle = {
   display: 'flex',
@@ -86,7 +86,7 @@ const headerStyle = {
   padding: '14px 18px',
   borderBottom: '1px solid var(--line)',
 };
-const titleStyle = { fontSize: 13, fontWeight: 600, color: 'var(--fg)' };
+const titleStyle = { fontSize: 14, fontWeight: 600, color: 'var(--ink, var(--fg))' };
 const closeStyle = {
   background: 'transparent',
   border: 0,
@@ -100,9 +100,9 @@ const closeStyle = {
 };
 const bodyStyle = {
   padding: '14px 18px',
-  fontSize: 12,
-  color: 'var(--fg-2)',
-  lineHeight: 1.55,
+  fontSize: 13,
+  color: 'var(--ink2, var(--fg-2))',
+  lineHeight: 1.65,
 };
 const footerStyle = {
   display: 'flex',
@@ -110,32 +110,4 @@ const footerStyle = {
   gap: 8,
   padding: '12px 18px',
   borderTop: '1px solid var(--line)',
-  background: 'var(--bg-3)',
-};
-const baseBtnStyle = {
-  fontFamily: 'inherit',
-  fontSize: 12,
-  padding: '6px 14px',
-  borderRadius: 4,
-  cursor: 'pointer',
-};
-const cancelBtnStyle = {
-  ...baseBtnStyle,
-  background: 'transparent',
-  color: 'var(--fg-2)',
-  border: '1px solid var(--line-2)',
-};
-const primaryBtnStyle = {
-  ...baseBtnStyle,
-  background: 'var(--accent)',
-  color: 'var(--bg)',
-  border: '1px solid var(--accent)',
-  fontWeight: 600,
-};
-const destructiveBtnStyle = {
-  ...baseBtnStyle,
-  background: 'var(--danger, #c44)',
-  color: 'white',
-  border: '1px solid var(--danger, #c44)',
-  fontWeight: 600,
 };

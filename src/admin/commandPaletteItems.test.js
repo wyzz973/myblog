@@ -7,15 +7,15 @@ import {
 
 const NAV = [
   {
-    n: '01',
-    label: '运营中枢',
+    key: 'ops',
+    label: '运营',
     items: [
       { to: '/admin/dashboard', label: '仪表盘' },
       { to: '/admin/inbox', label: '收件箱' },
     ],
   },
   {
-    n: '02',
+    key: 'content',
     label: '内容',
     items: [
       { to: '/admin/posts', label: '文章' },
@@ -62,14 +62,14 @@ describe('buildPaletteItems', () => {
     expect(labels).toContain('收件箱');
   });
 
-  it('every nav item carries its group number + label as sub', () => {
+  it('every nav item carries its group label as sub', () => {
     const items = buildPaletteItems({
       navGroups: NAV,
       posts: [],
       runners: makeRunners(),
     });
     const inbox = items.find((i) => i.label === '收件箱');
-    expect(inbox.sub).toBe('01 · 运营中枢');
+    expect(inbox.sub).toBe('运营');
   });
 
   it('post items show id + tag in sub', () => {

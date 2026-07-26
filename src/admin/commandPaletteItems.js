@@ -21,7 +21,7 @@ export function buildPaletteItems({
         type: 'nav',
         ico: NAV_ICON,
         label: it.label,
-        sub: `${g.n} · ${g.label}`,
+        sub: g.label,
         run: () => runners.go(it.to),
       });
     }
