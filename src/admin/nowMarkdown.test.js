@@ -46,6 +46,24 @@ describe('renderNowMarkdown', () => {
     expect(out).toContain('target="_blank"');
   });
 
+  it('renders [text](url) links without double-linkifying the href', () => {
+    const out = renderNowMarkdown('see [example](https://example.com) please');
+    expect(out).toBe(
+      '<p>see <a href="https://example.com" target="_blank" rel="noopener noreferrer">example</a> please</p>',
+    );
+  });
+
+  it('leaves unsafe link targets as literal text', () => {
+    const out = renderNowMarkdown('[x](javascript:alert(1))');
+    expect(out).not.toContain('<a ');
+    expect(out).toContain('[x](javascript:alert(1))');
+  });
+
+  it('allows relative and mailto link targets', () => {
+    expect(renderNowMarkdown('[归档](/archive)')).toContain('href="/archive"');
+    expect(renderNowMarkdown('[写信](mailto:a@b.co)')).toContain('href="mailto:a@b.co"');
+  });
+
   it('list followed by paragraph', () => {
     const out = renderNowMarkdown('- one\n\nafter');
     expect(out).toMatch(/<ul>.*<\/ul>\s*<p>after<\/p>/s);

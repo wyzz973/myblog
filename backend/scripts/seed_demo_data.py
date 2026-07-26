@@ -266,7 +266,8 @@ async def main():
                     post_id="redis-ratelimit" if k % 2 else "alembic-pits",
                     title="用 Redis 做限流的五种写法" if k % 2 else "Alembic 迁移的三个坑",
                     tag_slug="infra" if k % 2 else "backend",
-                    message=q, reply=a, intent="question", source="live",
+                    message=q, reply=a, intent="question",
+                    source="cache_hit" if k % 3 == 0 else "provider",
                     system_prompt="(seed) 你是博客的 ASCII 宠物助手,用中文简短回答。",
                     estimated_input_tokens=itok, estimated_output_tokens=otok,
                     estimated_total_tokens=itok + otok,
@@ -275,7 +276,7 @@ async def main():
                 ))
                 s.add(PetUsageEvent(
                     visitor_hash=vh, mode="chat", provider=random.choice(["anthropic", "deepseek"]),
-                    source="live", estimated_input_tokens=itok,
+                    source="cache_hit" if k % 3 == 0 else "provider", estimated_input_tokens=itok,
                     estimated_output_tokens=otok, estimated_total_tokens=itok + otok,
                     cache_hit=bool(k % 3 == 0), fallback_level="none", created_at=created,
                 ))
@@ -286,8 +287,8 @@ async def main():
             ("comment.created", "deadbeef4821", "6", 0.15),
             ("post.liked", "a01dfe3c9b12", "pet-scene-aware", 0.6),
             ("media.uploaded", "wyzz973@gmail.com", "cover-sse.png", 2.1),
-            ("integration.github.sync", "system", "wyzz973", 0.3),
-            ("pet.conversation", "v054390b2bd1", "redis-ratelimit", 0.05),
+            ("integration.github.synced", "system", "wyzz973", 0.3),
+            ("pet.summoned", "v054390b2bd1", None, 0.05),
         ]
         for typ, actor, target, days_ago in events:
             s.add(EventLog(type=typ, actor=actor, target=target, meta={},

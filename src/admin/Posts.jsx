@@ -48,7 +48,6 @@ export default function Posts() {
   const [counts, setCounts] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [editing, setEditing] = useState(null); // null | "__new__" | id
   const [reloadTick, setReloadTick] = useState(0);
   const [focusedIdx, setFocusedIdx] = useState(-1);
   const [selected, setSelected] = useState(() => new Set());
@@ -60,24 +59,23 @@ export default function Posts() {
 
   const reload = useCallback(() => setReloadTick((t) => t + 1), []);
 
-  // Side-door for ⌘K: the command palette navigates here with
-  // `state.editPost` set to either an id or "__new__". We pop it once and
-  // clear the state so a Back/Forward doesn't re-open the editor.
-  // Preserve the current querystring so URL-synced filters survive.
+  // 编辑器已是真实路由(/admin/posts/new、/admin/posts/:id/edit)。
+  // 兼容旧的 ⌘K 副门:state.editPost 一律重定向到对应 URL。
   const location = useLocation();
   const navigate = useNavigate();
+  const openEditor = useCallback(
+    (id) => navigate(id === '__new__' || id == null
+      ? '/admin/posts/new'
+      : `/admin/posts/${encodeURIComponent(id)}/edit`),
+    [navigate],
+  );
   useEffect(() => {
     const want = location.state?.editPost;
     if (!want) return;
-    setEditing(want);
-    navigate(
-      { pathname: location.pathname, search: location.search },
-      { replace: true, state: null },
-    );
-  }, [location, navigate]);
+    openEditor(want);
+  }, [location, openEditor]);
 
   useEffect(() => {
-    if (editing !== null) return;
     let mounted = true;
     setLoading(true);
     postsApi
@@ -103,13 +101,12 @@ export default function Posts() {
     return () => {
       mounted = false;
     };
-  }, [statusFilter, q, editing, reloadTick, pageSize, page]);
+  }, [statusFilter, q, reloadTick, pageSize, page]);
 
   // chip 上的计数:后端没有聚合端点，用三个 limit=1 的探测请求换 total,
   // 「全部」= 三者之和（状态取值封闭）。搜索词参与统计，所以筛选前就能
   // 看出「这批结果里有几篇还是草稿」。
   useEffect(() => {
-    if (editing !== null) return undefined;
     let mounted = true;
     const term = q.trim() || undefined;
     Promise.all(
@@ -131,7 +128,7 @@ export default function Posts() {
     return () => {
       mounted = false;
     };
-  }, [q, editing, reloadTick]);
+  }, [q, reloadTick]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const onPage = useCallback(
@@ -146,11 +143,10 @@ export default function Posts() {
   }, [items]);
 
   // j/k row navigation, Enter / e edit, n new. Listener detaches while
-  // editing (PostEditor is rendered instead) or while a global suppress
+  // a global suppress
   // surface (palette / modal / help) is mounted — `shouldIgnoreEvent`
   // covers both via its DOM probe.
   useEffect(() => {
-    if (editing !== null) return undefined;
     function onKey(e) {
       if (shouldIgnoreEvent(e)) return;
       if (e.key === 'j') {
@@ -165,15 +161,15 @@ export default function Posts() {
         const row = items[focusedIdx];
         if (!row) return;
         e.preventDefault();
-        setEditing(row.id);
+        openEditor(row.id);
       } else if (e.key === 'n') {
         e.preventDefault();
-        setEditing('__new__');
+        openEditor('__new__');
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, items, focusedIdx]);
+  }, [items, focusedIdx, openEditor]);
 
   // Scroll the focused row into view if the user moved past the
   // viewport via j/k. 键盘移动时顺带把 DOM 焦点交给行，焦点环由
@@ -256,19 +252,6 @@ export default function Posts() {
     }
   }
 
-  if (editing !== null) {
-    return (
-      <PostEditor
-        id={editing === '__new__' ? null : editing}
-        onClose={() => setEditing(null)}
-        onSaved={() => {
-          setEditing(null);
-          reload();
-        }}
-      />
-    );
-  }
-
   return (
     <div>
       <SectionHead
@@ -337,7 +320,7 @@ export default function Posts() {
         <button
           type="button"
           className="a-btn primary"
-          onClick={() => setEditing('__new__')}
+          onClick={() => openEditor('__new__')}
           data-testid="posts-new"
         >
           新建文章
@@ -464,7 +447,7 @@ export default function Posts() {
                         <button
                           type="button"
                           className="a-btn sm"
-                          onClick={() => setEditing(p.id)}
+                          onClick={() => openEditor(p.id)}
                         >
                           编辑
                         </button>

@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { commentsApi } from '../api/comments.js';
+import { fmtDateTime } from './dates.js';
 import { useConfirm, useToast } from './ui/UIProvider.jsx';
 import SectionHead from './ui/SectionHead.jsx';
 import useSyncedSearchParams from './useSyncedSearchParams.js';
@@ -299,21 +300,43 @@ export default function Comments() {
                         data-testid={`select-${c.id}`}
                       />
                     </td>
-                    <td className="t-title" style={{ minWidth: 260 }}>
-                      <b>
-                        {c.who}
+                    {/* 不挂 .t-title:那条规则把后代 span 一律拍成 display:block,
+                        会把「被举报」pill 撑成占满整行的长条。 */}
+                    <td style={{ minWidth: 260, maxWidth: 460 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        <b style={{ fontWeight: 500 }}>{c.who}</b>
+                        <span className="a-num">#{c.id}</span>
                         {c.parent_id != null && (
-                          <span className="a-tag-chip" style={{ marginLeft: 8 }}>
-                            回复 #{c.parent_id}
-                          </span>
+                          <span className="a-tag-chip">回复 #{c.parent_id}</span>
                         )}
                         {c.flag && (
-                          <span className="a-pill danger" style={{ marginLeft: 8 }}>
+                          <span className="a-pill danger" data-testid={`flag-${c.id}`}>
                             <i />被举报
                           </span>
                         )}
-                      </b>
-                      <span style={{ whiteSpace: 'pre-wrap' }}>{c.body}</span>
+                      </div>
+                      <div
+                        className="a-muted"
+                        title={c.body}
+                        style={{
+                          marginTop: 2,
+                          whiteSpace: 'pre-wrap',
+                          display: '-webkit-box',
+                          WebkitBoxOrient: 'vertical',
+                          WebkitLineClamp: 2,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {c.body}
+                      </div>
                     </td>
                     <td>
                       <a
@@ -331,11 +354,12 @@ export default function Comments() {
                       <span className={`a-pill ${meta.tone}`}><i />{meta.label}</span>
                     </td>
                     <td>
-                      <span className="a-num">{fmtDate(c.created_at)}</span>
-                      <span className="a-num" style={{ display: 'block' }}>#{c.id}</span>
+                      <span className="a-num" data-testid={`comment-time-${c.id}`}>
+                        {fmtDateTime(c.created_at)}
+                      </span>
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                      <span className="a-rowactions">
                         {c.status !== 'approved' && (
                           <button
                             type="button"
@@ -379,13 +403,14 @@ export default function Comments() {
                         </button>
                         <button
                           type="button"
-                          className="a-btn sm danger"
+                          className="a-btn sm ghost"
                           onClick={() => onDelete(c)}
                           disabled={isBusy}
+                          aria-label={`删除 ${c.who} 的评论`}
                         >
                           删除
                         </button>
-                      </div>
+                      </span>
                     </td>
                   </tr>
                   {replyForThis && (
@@ -469,21 +494,4 @@ export default function Comments() {
       )}
     </div>
   );
-}
-
-function fmtDate(s) {
-  if (!s) return '';
-  try {
-    const d = new Date(s);
-    if (Number.isNaN(d.getTime())) return s;
-    return d.toLocaleString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return s;
-  }
 }

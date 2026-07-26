@@ -89,18 +89,28 @@ export function pickNavCounters(dashboard) {
   };
 }
 
+// 深层路由在面包屑末尾追加的一段(此时叶子变成可点击的返回链接)。
+function tailLabel(pathname, route) {
+  const rest = pathname.slice(route.length);
+  if (!rest || rest === '/') return null;
+  if (rest.endsWith('/edit')) return '编辑';
+  if (rest === '/new' || rest.endsWith('/new')) return '新建';
+  return '详情';
+}
+
 function findCrumb(pathname) {
   if (!pathname) return null;
   // Exact match first; fall back to the longest registered prefix so
-  // /admin/posts/__new__ still resolves to the 文章 entry.
-  if (ROUTE_INDEX[pathname]) return ROUTE_INDEX[pathname];
+  // /admin/posts/xxx/edit still resolves to the 文章 entry.
+  if (ROUTE_INDEX[pathname]) return { ...ROUTE_INDEX[pathname], route: pathname, tail: null };
   let best = null;
   for (const route of Object.keys(ROUTE_INDEX)) {
     if (pathname === route || pathname.startsWith(route + '/')) {
       if (!best || route.length > best.length) best = route;
     }
   }
-  return best ? ROUTE_INDEX[best] : null;
+  if (!best) return null;
+  return { ...ROUTE_INDEX[best], route: best, tail: tailLabel(pathname, best) };
 }
 
 // 侧栏底部的 ASCII 宠物:待办多时睁眼盯着你，清空时打盹。
@@ -165,8 +175,8 @@ export default function Layout() {
   const runners = useMemo(
     () => ({
       go: (path) => navigate(path),
-      newPost: () => navigate('/admin/posts', { state: { editPost: '__new__' } }),
-      openPost: (id) => navigate('/admin/posts', { state: { editPost: id } }),
+      newPost: () => navigate('/admin/posts/new'),
+      openPost: (id) => navigate(`/admin/posts/${encodeURIComponent(id)}/edit`),
       copyToken: async () => {
         try {
           await navigator.clipboard?.writeText?.(getToken() || '');
@@ -259,13 +269,22 @@ export default function Layout() {
             {mobileNavOpen ? '×' : '☰'}
           </button>
           <div className="a-crumb" data-testid="breadcrumb">
-            <span>管理后台</span>
+            {/* 全链可点:根回仪表盘;深层路由时叶子回它的列表页 */}
+            <NavLink to="/admin/dashboard" className="a-crumb-link">管理后台</NavLink>
             {crumb && (
               <>
                 <span>/</span>
                 <span>{crumb.group}</span>
                 <span>/</span>
-                <b>{crumb.label}</b>
+                {crumb.tail ? (
+                  <>
+                    <NavLink to={crumb.route} className="a-crumb-link">{crumb.label}</NavLink>
+                    <span>/</span>
+                    <b>{crumb.tail}</b>
+                  </>
+                ) : (
+                  <b>{crumb.label}</b>
+                )}
               </>
             )}
           </div>

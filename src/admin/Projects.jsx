@@ -7,17 +7,33 @@ import SectionHead from './ui/SectionHead.jsx';
 // Admin screen for the /projects portfolio list.
 // Backend ProjectIn fields: name, description, lang, stars, status, sort_order, visible.
 // Reorder endpoint payload key is `ids` but contains project names (string keys).
+//
+// 交互模型（2026-07 重设计）：列表默认是阅读态，一行一个项目；写操作靠
+// 「编辑」把该行原地展开成表单，同一时刻只有一行是编辑态。新建走页头按钮，
+// 在列表顶部插入一行空白编辑态 —— 页面上不再常驻任何输入框。
+const NEW_ROW = '__new__';
+
+// 状态列：色点 + 文字双编码，未知取值一律 neutral 并原样显示。
+const STATUS_META = {
+  active: { cls: 'ok', label: '活跃' },
+  archived: { cls: 'neutral', label: '已归档' },
+  wip: { cls: 'draft', label: '进行中' },
+};
+const STATUS_OPTIONS = ['active', 'wip', 'archived'];
+
 export default function Projects() {
   const [rows, setRows] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const [draft, setDraft] = useState(emptyDraft());
-  const [creating, setCreating] = useState(false);
-
-  const [edits, setEdits] = useState({}); // { [name]: partial }
+  // editing: null | '__new__' | 项目名。form 是该行的编辑缓冲。
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyDraft());
   const [savingName, setSavingName] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  // GitHub 账号只用来给项目名生成 github.com/<user>/<name> 链接；
+  // 取不到就退化成纯文本，不影响任何写操作。
+  const [ghUser, setGhUser] = useState('');
   const confirm = useConfirm();
   const toast = useToast();
 
@@ -26,7 +42,7 @@ export default function Projects() {
   const existingNames = new Set((rows || []).map((r) => r.name));
 
   function applyRepoToDraft(repo) {
-    setDraft({
+    setForm({
       name: repo.name,
       description: repo.description || '',
       lang: repo.lang || '',
@@ -34,8 +50,9 @@ export default function Projects() {
       status: 'active',
       visible: true,
     });
+    setEditing(NEW_ROW);
     setImportOpen(false);
-    toast.info(`已填入 ${repo.name},按"添加"保存`);
+    toast.info(`已填入 ${repo.name}，按「保存」创建`);
   }
 
   async function load() {
@@ -44,7 +61,7 @@ export default function Projects() {
     try {
       const data = await apiProjects.list();
       setRows(data);
-      setEdits({});
+      setEditing(null);
     } catch (err) {
       setError(err?.detail || err?.message || 'failed to load');
     } finally {
@@ -56,31 +73,103 @@ export default function Projects() {
     load();
   }, []);
 
-  function bufferEdit(name, key, value) {
-    setEdits((prev) => ({
-      ...prev,
-      [name]: { ...(prev[name] || {}), [key]: value },
-    }));
+  useEffect(() => {
+    let mounted = true;
+    apiIntegrations
+      .getGithub()
+      .then((res) => {
+        if (mounted && res?.username) setGhUser(res.username);
+      })
+      .catch(() => {
+        /* 未配置集成时不显示链接即可，不是错误 */
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  function startCreate() {
+    setForm(emptyDraft());
+    setEditing(NEW_ROW);
   }
 
-  function isRowDirty(row) {
-    const e = edits[row.name];
-    if (!e) return false;
-    return Object.keys(e).some((k) => e[k] !== row[k]);
+  function startEdit(row) {
+    setForm({
+      name: row.name,
+      description: row.description ?? '',
+      lang: row.lang ?? '',
+      stars: String(row.stars ?? 0),
+      status: row.status ?? 'active',
+      visible: !!row.visible,
+    });
+    setEditing(row.name);
   }
 
+  function cancelEdit() {
+    setEditing(null);
+    setForm(emptyDraft());
+  }
+
+  function setField(key, value) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function submitForm(e) {
+    e?.preventDefault?.();
+    if (editing === NEW_ROW) return createProject();
+    const row = (rows || []).find((r) => r.name === editing);
+    if (row) return saveRow(row);
+    return undefined;
+  }
+
+  async function createProject() {
+    const name = form.name.trim();
+    if (!name) return;
+    setSavingName(NEW_ROW);
+    try {
+      const sortOrder = rows ? rows.length : 0;
+      await apiProjects.create({
+        name,
+        description: form.description.trim(),
+        lang: form.lang.trim(),
+        stars: Number(form.stars) || 0,
+        status: form.status.trim() || 'active',
+        sort_order: sortOrder,
+        visible: form.visible,
+      });
+      cancelEdit();
+      load();
+      toast.success('项目已创建');
+    } catch (err) {
+      toast.error(`创建失败：${err?.detail || err.message}`);
+    } finally {
+      setSavingName(null);
+    }
+  }
+
+  // 只提交真正改动过的字段 —— PATCH 语义，避免把没碰过的列覆盖回去。
   async function saveRow(row) {
-    const e = edits[row.name];
-    if (!e) return;
+    const next = {
+      description: form.description,
+      lang: form.lang,
+      stars: Number(form.stars) || 0,
+      status: form.status.trim() || 'active',
+      visible: form.visible,
+    };
+    const partial = {};
+    Object.keys(next).forEach((k) => {
+      if (next[k] !== row[k]) partial[k] = next[k];
+    });
+    if (Object.keys(partial).length === 0) {
+      cancelEdit();
+      return;
+    }
     setSavingName(row.name);
     try {
-      const updated = await apiProjects.patch(row.name, e);
+      const updated = await apiProjects.patch(row.name, partial);
       setRows((prev) => prev.map((r) => (r.name === row.name ? updated : r)));
-      setEdits((prev) => {
-        const next = { ...prev };
-        delete next[row.name];
-        return next;
-      });
+      cancelEdit();
+      toast.success('已保存');
     } catch (err) {
       toast.error(`保存失败：${err?.detail || err.message}`);
     } finally {
@@ -114,6 +203,7 @@ export default function Projects() {
     try {
       await apiProjects.remove(row.name);
       setRows((prev) => prev.filter((r) => r.name !== row.name));
+      if (editing === row.name) cancelEdit();
       toast.success('已删除');
     } catch (err) {
       toast.error(`删除失败：${err?.detail || err.message}`);
@@ -139,30 +229,8 @@ export default function Projects() {
     }
   }
 
-  async function submitDraft(e) {
-    e.preventDefault();
-    if (!draft.name.trim()) return;
-    setCreating(true);
-    try {
-      const sortOrder = rows ? rows.length : 0;
-      await apiProjects.create({
-        name: draft.name.trim(),
-        description: draft.description.trim(),
-        lang: draft.lang.trim(),
-        stars: Number(draft.stars) || 0,
-        status: draft.status.trim() || 'active',
-        sort_order: sortOrder,
-        visible: draft.visible,
-      });
-      setDraft(emptyDraft());
-      load();
-      toast.success('项目已创建');
-    } catch (err) {
-      toast.error(`创建失败：${err?.detail || err.message}`);
-    } finally {
-      setCreating(false);
-    }
-  }
+  const hasRows = !!rows && rows.length > 0;
+  const showTable = !loading && !error && !!rows && (hasRows || editing === NEW_ROW);
 
   return (
     <div>
@@ -175,14 +243,25 @@ export default function Projects() {
             lead="展示在公开项目页上的作品集条目。"
           />
         </div>
-        <button
-          type="button"
-          className="a-btn"
-          onClick={() => setImportOpen(true)}
-          data-testid="projects-github-import"
-        >
-          从 GitHub 导入
-        </button>
+        <div style={styles.headerActions}>
+          <button
+            type="button"
+            className="a-btn"
+            onClick={() => setImportOpen(true)}
+            data-testid="projects-github-import"
+          >
+            从 GitHub 导入
+          </button>
+          <button
+            type="button"
+            className="a-btn primary"
+            onClick={startCreate}
+            disabled={editing === NEW_ROW}
+            data-testid="projects-new"
+          >
+            ＋ 新建项目
+          </button>
+        </div>
       </div>
 
       {importOpen && (
@@ -193,180 +272,132 @@ export default function Projects() {
         />
       )}
 
-      <form className="a-panel" style={{ marginBottom: 18 }} onSubmit={submitDraft}>
-        <div className="a-panel-head"><b>新建项目</b></div>
-        <div className="a-panel-body">
-          <div style={styles.formGrid}>
-            <input
-              className="a-input"
-              placeholder="名称（唯一，建议短横线）"
-              aria-label="项目名称"
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              required
-            />
-            <input
-              className="a-input"
-              placeholder="语言"
-              aria-label="语言"
-              value={draft.lang}
-              onChange={(e) => setDraft({ ...draft, lang: e.target.value })}
-            />
-            <input
-              className="a-input mono"
-              type="number"
-              placeholder="star 数"
-              aria-label="star 数"
-              value={draft.stars}
-              onChange={(e) => setDraft({ ...draft, stars: e.target.value })}
-            />
-            <input
-              className="a-input"
-              placeholder="状态(active / archived…)"
-              aria-label="状态"
-              value={draft.status}
-              onChange={(e) => setDraft({ ...draft, status: e.target.value })}
-            />
-            <label style={styles.toggleWrap}>
-              <Toggle
-                on={draft.visible}
-                onChange={(v) => setDraft({ ...draft, visible: v })}
-              />
-              <span className="a-muted">公开可见</span>
-            </label>
-            <button type="submit" className="a-btn primary" disabled={creating}>
-              {creating ? '添加中…' : '添加'}
-            </button>
-          </div>
-          <textarea
-            className="a-textarea"
-            style={{ marginTop: 8, minHeight: 56 }}
-            placeholder="描述"
-            aria-label="项目描述"
-            value={draft.description}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-          />
-        </div>
-      </form>
-
       {loading && <div className="a-muted">加载项目中…</div>}
       {error && <div className="a-error">{error}</div>}
 
-      {!loading && !error && rows && rows.length === 0 && (
-        <div className="a-panel"><div className="a-empty">还没有项目 —— 用上方表单添加一个</div></div>
+      {!loading && !error && !hasRows && editing !== NEW_ROW && (
+        <div className="a-panel">
+          <div className="a-empty">还没有项目 —— 点右上角「＋ 新建项目」添加一个</div>
+        </div>
       )}
 
-      {!loading && !error && rows && rows.length > 0 && (
-        <div className="a-panel">
+      {showTable && (
+        <div className="a-panel" style={{ overflowX: 'auto' }}>
           <table className="a-table">
             <thead>
               <tr>
-                <th style={{ width: 80 }}>顺序</th>
                 <th>名称</th>
+                <th>描述</th>
                 <th style={{ width: 120 }}>语言</th>
-                <th className="c-num" style={{ width: 80 }}>★</th>
-                <th style={{ width: 130 }}>状态</th>
-                <th style={{ width: 80 }}>公开</th>
-                <th style={{ textAlign: 'right', width: 130 }}>操作</th>
+                <th className="c-num" style={{ width: 70 }}>★</th>
+                <th style={{ width: 110 }}>状态</th>
+                <th style={{ width: 70 }}>公开</th>
+                <th style={{ textAlign: 'right', width: 210 }}>操作</th>
               </tr>
             </thead>
             <tbody>
+              {editing === NEW_ROW && (
+                <EditorRow
+                  form={form}
+                  isNew
+                  busy={savingName === NEW_ROW}
+                  onField={setField}
+                  onSubmit={submitForm}
+                  onCancel={cancelEdit}
+                />
+              )}
               {rows.map((row, idx) => {
-                const merged = { ...row, ...(edits[row.name] || {}) };
-                const dirty = isRowDirty(row);
                 const busy = savingName === row.name;
+                if (editing === row.name) {
+                  return (
+                    <EditorRow
+                      key={row.name}
+                      form={form}
+                      busy={busy}
+                      onField={setField}
+                      onSubmit={submitForm}
+                      onCancel={cancelEdit}
+                    />
+                  );
+                }
                 return (
                   <tr key={row.name} data-testid={`project-row-${row.name}`}>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button
-                          type="button"
-                          className="a-btn sm"
-                          onClick={() => moveRow(idx, -1)}
-                          disabled={idx === 0 || busy}
-                          title="上移"
-                          aria-label={`上移 ${row.name}`}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="a-btn sm"
-                          onClick={() => moveRow(idx, 1)}
-                          disabled={idx === rows.length - 1 || busy}
-                          title="下移"
-                          aria-label={`下移 ${row.name}`}
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    </td>
                     <td className="t-title">
-                      <b>{row.name}</b>
-                      <textarea
-                        className="a-textarea"
-                        style={styles.descArea}
-                        placeholder="描述"
-                        aria-label={`${row.name} 的描述`}
-                        value={merged.description ?? ''}
-                        onChange={(e) =>
-                          bufferEdit(row.name, 'description', e.target.value)
-                        }
-                      />
+                      <ProjectName name={row.name} ghUser={ghUser} />
+                    </td>
+                    <td title={row.description || undefined}>
+                      {row.description ? (
+                        <span style={styles.descCell}>{row.description}</span>
+                      ) : (
+                        <span className="a-muted">—</span>
+                      )}
                     </td>
                     <td>
-                      <input
-                        className="a-input"
-                        value={merged.lang}
-                        aria-label={`${row.name} 的语言`}
-                        onChange={(e) => bufferEdit(row.name, 'lang', e.target.value)}
-                      />
+                      {row.lang ? (
+                        <span className="a-tag-chip">{row.lang}</span>
+                      ) : (
+                        <span className="a-muted">—</span>
+                      )}
                     </td>
-                    <td>
-                      <input
-                        type="number"
-                        className="a-input mono"
-                        value={merged.stars}
-                        aria-label={`${row.name} 的 star 数`}
-                        onChange={(e) =>
-                          bufferEdit(row.name, 'stars', Number(e.target.value) || 0)
-                        }
-                      />
+                    <td className="c-num">
+                      <span className="a-num">{row.stars ?? 0}</span>
                     </td>
-                    <td>
-                      <input
-                        className="a-input"
-                        value={merged.status}
-                        aria-label={`${row.name} 的状态`}
-                        onChange={(e) => bufferEdit(row.name, 'status', e.target.value)}
-                      />
+                    <td data-testid={`project-status-${row.name}`}>
+                      <StatusPill status={row.status} />
                     </td>
                     <td>
                       <Toggle
                         on={row.visible}
                         onChange={() => toggleVisible(row)}
                         disabled={busy}
+                        label={`${row.name} 是否公开`}
                       />
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <span className="a-rowactions">
                         <button
                           type="button"
-                          className={`a-btn sm${dirty ? ' primary' : ''}`}
-                          onClick={() => saveRow(row)}
-                          disabled={!dirty || busy}
+                          className="a-btn ghost sm"
+                          onClick={() => moveRow(idx, -1)}
+                          disabled={idx === 0 || busy}
+                          title="上移"
+                          aria-label={`上移 ${row.name}`}
+                          data-testid={`project-up-${row.name}`}
                         >
-                          {busy ? '…' : '保存'}
+                          ↑
                         </button>
                         <button
                           type="button"
-                          className="a-btn sm danger"
+                          className="a-btn ghost sm"
+                          onClick={() => moveRow(idx, 1)}
+                          disabled={idx === rows.length - 1 || busy}
+                          title="下移"
+                          aria-label={`下移 ${row.name}`}
+                          data-testid={`project-down-${row.name}`}
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          className="a-btn ghost sm"
+                          onClick={() => startEdit(row)}
+                          disabled={busy}
+                          aria-label={`编辑 ${row.name}`}
+                          data-testid={`project-edit-${row.name}`}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="a-btn ghost sm"
                           onClick={() => deleteRow(row)}
                           disabled={busy}
+                          aria-label={`删除 ${row.name}`}
+                          data-testid={`project-delete-${row.name}`}
                         >
                           删除
                         </button>
-                      </div>
+                      </span>
                     </td>
                   </tr>
                 );
@@ -379,23 +410,168 @@ export default function Projects() {
   );
 }
 
+// 阅读态的项目名。知道 GitHub 账号时挂上仓库链接 —— 用点线下划线而不是
+// a-link 的绿色，免得名称列整列变成一片强调色。
+function ProjectName({ name, ghUser }) {
+  if (!ghUser) return <b>{name}</b>;
+  return (
+    <a
+      href={`https://github.com/${encodeURIComponent(ghUser)}/${encodeURIComponent(name)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`在 GitHub 打开 ${ghUser}/${name}`}
+      style={styles.nameLink}
+    >
+      <b>{name}</b>
+    </a>
+  );
+}
+
+function StatusPill({ status }) {
+  const meta = STATUS_META[status] || { cls: 'neutral', label: status || '—' };
+  return (
+    <span className={`a-pill ${meta.cls}`}>
+      <i />
+      {meta.label}
+    </span>
+  );
+}
+
+// 行内编辑器：整行让位给一张紧凑表单。新建时名称可填，已有项目名称是主键，
+// 只读展示。
+function EditorRow({ form, isNew, busy, onField, onSubmit, onCancel }) {
+  const statusOptions = STATUS_OPTIONS.includes(form.status)
+    ? STATUS_OPTIONS
+    : [...STATUS_OPTIONS, form.status].filter(Boolean);
+  return (
+    <tr data-testid={isNew ? 'project-editor-new' : `project-editor-${form.name}`}>
+      <td colSpan={7} style={styles.editorCell}>
+        <form onSubmit={onSubmit} style={styles.editorForm}>
+          <div style={styles.editorGrid}>
+            <div className="a-field" style={styles.field}>
+              <label htmlFor="pj-name">名称</label>
+              {isNew ? (
+                <input
+                  id="pj-name"
+                  className="a-input"
+                  placeholder="唯一，建议短横线"
+                  value={form.name}
+                  onChange={(e) => onField('name', e.target.value)}
+                  required
+                  autoFocus
+                />
+              ) : (
+                <input
+                  id="pj-name"
+                  className="a-input"
+                  value={form.name}
+                  readOnly
+                  aria-label="项目名称（不可修改）"
+                  style={styles.readonlyInput}
+                />
+              )}
+            </div>
+            <div className="a-field" style={styles.field}>
+              <label htmlFor="pj-lang">语言</label>
+              <input
+                id="pj-lang"
+                className="a-input"
+                placeholder="Python"
+                value={form.lang}
+                onChange={(e) => onField('lang', e.target.value)}
+              />
+            </div>
+            <div className="a-field" style={styles.field}>
+              <label htmlFor="pj-stars">★ 星数</label>
+              <input
+                id="pj-stars"
+                type="number"
+                min="0"
+                className="a-input mono"
+                value={form.stars}
+                onChange={(e) => onField('stars', e.target.value)}
+              />
+            </div>
+            <div className="a-field" style={styles.field}>
+              <label htmlFor="pj-status">状态</label>
+              <select
+                id="pj-status"
+                className="a-select"
+                value={form.status}
+                onChange={(e) => onField('status', e.target.value)}
+              >
+                {statusOptions.map((s) => (
+                  <option key={s} value={s}>
+                    {STATUS_META[s]?.label || s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="a-field" style={styles.field}>
+            <label htmlFor="pj-desc">描述</label>
+            <textarea
+              id="pj-desc"
+              className="a-textarea"
+              style={{ minHeight: 64 }}
+              placeholder="一句话说明这个项目做什么"
+              value={form.description}
+              onChange={(e) => onField('description', e.target.value)}
+            />
+          </div>
+
+          <div style={styles.editorFoot}>
+            <label style={styles.toggleWrap}>
+              <Toggle
+                on={form.visible}
+                onChange={(v) => onField('visible', v)}
+                label="公开可见"
+              />
+              <span className="a-muted">公开可见</span>
+            </label>
+            <span style={{ marginLeft: 'auto' }} />
+            <button
+              type="button"
+              className="a-btn sm"
+              onClick={onCancel}
+              data-testid="project-cancel"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="a-btn primary sm"
+              disabled={busy || (isNew && !form.name.trim())}
+              data-testid="project-save"
+            >
+              {busy ? '保存中…' : '保存'}
+            </button>
+          </div>
+        </form>
+      </td>
+    </tr>
+  );
+}
+
 function emptyDraft() {
   return {
     name: '',
     description: '',
     lang: '',
-    stars: 0,
+    stars: '0',
     status: 'active',
     visible: true,
   };
 }
 
-function Toggle({ on, onChange, disabled }) {
+function Toggle({ on, onChange, disabled, label }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       onClick={() => !disabled && onChange(!on)}
       disabled={disabled}
       style={{
@@ -423,15 +599,35 @@ const styles = {
     gap: 12,
     flexWrap: 'wrap',
   },
-  formGrid: {
-    display: 'grid',
-    // auto-fit + minmax → 桌面 6 列并排；移动端按 viewport 收缩到 1–2 列堆叠。
-    gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-    gap: 8,
-    alignItems: 'center',
+  headerActions: { display: 'flex', gap: 8, alignItems: 'center' },
+  nameLink: {
+    color: 'inherit',
+    textDecoration: 'underline',
+    textDecorationStyle: 'dotted',
+    textDecorationColor: 'var(--line2)',
+    textUnderlineOffset: 3,
   },
+  // 描述列单行截断。table-layout:auto 会忽略 td 上的 max-width，
+  // 所以截断挂在内层 block 上，否则长描述把整张表撑出横向滚动。
+  descCell: {
+    display: 'block',
+    maxWidth: 380,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: 'var(--ink2)',
+  },
+  editorCell: { background: 'var(--bg2)', padding: '14px 16px' },
+  editorForm: { display: 'flex', flexDirection: 'column', gap: 10 },
+  editorGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+    gap: 10,
+  },
+  field: { marginBottom: 0 },
+  readonlyInput: { color: 'var(--ink3)', cursor: 'not-allowed' },
+  editorFoot: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   toggleWrap: { display: 'flex', alignItems: 'center', gap: 6 },
-  descArea: { marginTop: 6, minHeight: 40, fontSize: 12 },
   switch: {
     width: 32,
     height: 18,

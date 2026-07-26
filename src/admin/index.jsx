@@ -1,8 +1,9 @@
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './AuthContext.jsx';
 import Login from './Login.jsx';
 import Layout from './Layout.jsx';
 import Dashboard from './Dashboard.jsx';
+import PostEditor from './PostEditor.jsx';
 import Analytics from './Analytics.jsx';
 import AnalyticsPostDetail from './analytics/AnalyticsPostDetail.jsx';
 import Posts from './Posts.jsx';
@@ -21,6 +22,24 @@ import ActivityLog from './ActivityLog.jsx';
 import SiteIdentity from './SiteIdentity.jsx';
 import Inbox from './Inbox.jsx';
 import EmailConfirm from './account/EmailConfirm.jsx';
+
+// /admin/posts/new 与 /admin/posts/:postId/edit 的路由壳。关闭/保存后
+// 优先浏览器返回(保留列表的筛选参数),深链进来没有历史就落回列表页。
+function PostEditorRoute() {
+  const { postId } = useParams();
+  const navigate = useNavigate();
+  const close = () => {
+    if (window.history.state && window.history.state.idx > 0) navigate(-1);
+    else navigate('/admin/posts', { replace: true });
+  };
+  return (
+    <PostEditor
+      id={postId ?? null}
+      onClose={close}
+      onSaved={close}
+    />
+  );
+}
 
 function RequireAuth({ children }) {
   const { isAuthed } = useAuth();
@@ -68,6 +87,10 @@ export default function AdminApp() {
           <Route path="analytics" element={<Analytics />} />
           <Route path="analytics/posts/:postId" element={<AnalyticsPostDetail />} />
           <Route path="posts" element={<Posts />} />
+          {/* 编辑器是真实路由:浏览器返回/刷新/深链都成立。
+              旧的 state.editPost 副门在 Posts.jsx 里重定向到这里。 */}
+          <Route path="posts/new" element={<PostEditorRoute />} />
+          <Route path="posts/:postId/edit" element={<PostEditorRoute />} />
           <Route path="media" element={<Media />} />
           <Route path="comments" element={<Comments />} />
           <Route path="tags" element={<Tags />} />

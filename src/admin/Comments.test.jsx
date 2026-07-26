@@ -106,6 +106,29 @@ describe('Comments bulk + filter', () => {
     expect(commentsApi.bulk).not.toHaveBeenCalled();
   });
 
+  it('row layout: ISO 时间单列不换行,#id 与「被举报」跟在作者行,操作收进 a-rowactions', async () => {
+    commentsApi.list.mockResolvedValue([
+      { ...SAMPLE[0], flag: true, created_at: '2026-07-26T17:06:00' },
+    ]);
+    renderWithProvider(<Comments />);
+    const time = await screen.findByTestId('comment-time-1');
+    expect(time).toHaveTextContent('2026-07-26 17:06');
+    expect(time.className).toContain('a-num');
+
+    // #id 和「被举报」都在评论内容单元格里,不再各占一行
+    const commentCell = screen.getByTestId('flag-1').closest('td');
+    expect(commentCell).toHaveTextContent('#1');
+    expect(commentCell).toContainElement(screen.getByText('alice'));
+    expect(screen.getByTestId('flag-1').className).toContain('a-pill');
+
+    // 四个操作按钮同处一个 .a-rowactions,横排
+    const actions = screen.getByText('通过').closest('.a-rowactions');
+    expect(actions).not.toBeNull();
+    ['标垃圾', '回复', '删除'].forEach((label) => {
+      expect(actions).toContainElement(screen.getByText(label));
+    });
+  });
+
   it('clearing the post filter restores list with no post_id', async () => {
     renderWithProvider(<Comments />);
     await waitFor(() => screen.getByTestId('comment-1'));

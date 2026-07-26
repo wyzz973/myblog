@@ -179,6 +179,8 @@ body:has(.admin-shell) .ambient-noise { display: none; }
 }
 .a-crumb { font-size: 13px; color: var(--ink3); display: flex; gap: 7px; align-items: center; }
 .a-crumb b { color: var(--ink); font-weight: 500; }
+.a-crumb-link { color: var(--ink3); text-decoration: none; }
+.a-crumb-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .a-cmdk {
   margin-left: auto;
   display: flex;
@@ -631,6 +633,19 @@ a.a-quiet:hover { border-color: var(--line2); }
 .a-tag-chip { font-family: var(--mono); font-size: 11px; color: var(--ink3); }
 
 .admin-shell :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+/* 后台所有滚动容器统一细滚动条(textarea、代码区、面板内滚动)——
+   原生宽滚动条在深色 UI 上是一根亮柱子。 */
+.admin-shell * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
+}
+.admin-shell *::-webkit-scrollbar { width: 6px; height: 6px; }
+.admin-shell *::-webkit-scrollbar-track { background: transparent; }
+.admin-shell *::-webkit-scrollbar-thumb {
+  background: var(--line2);
+  border-radius: 3px;
+}
 
 /* ── 移动端:侧栏折叠成抽屉 ───────────────────────────────────── */
 .a-burger {
