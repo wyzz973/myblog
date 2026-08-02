@@ -32,7 +32,10 @@ def test_default_templates_present():
     assert set(DEFAULT_TEMPLATES) == EXPECTED_TEMPLATES
     for mode, tpl in DEFAULT_TEMPLATES.items():
         assert tpl.strip(), f"{mode} template is empty"
-        assert len(tpl) <= 800
+    # 每个默认模板必须能通过 schema 的 max_length 校验——否则 admin 端
+    # 回存默认配置会 422（selection_explain 放开 markdown 后上限提到 1200）。
+    from app.schemas.pet import PetModeTemplates
+    PetModeTemplates(**DEFAULT_TEMPLATES)
 
 
 def test_base_instruction_has_species_and_persona_placeholders():

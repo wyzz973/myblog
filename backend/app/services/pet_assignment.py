@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import random
 import time
 from dataclasses import dataclass
 
@@ -217,3 +218,26 @@ def assign_species(ip: str, user_agent: str | None) -> str:
     # the tier roll and the within-tier roll aren't perfectly correlated.
     inner_roll = (h >> 32) % len(pool)
     return pool[inner_roll]
+
+
+def reroll_species(*, exclude: str | None = None, rng: random.Random | None = None) -> str | None:
+    """访客主动重抽：沿用稀有度权重，但用真随机种子（非指纹哈希）。
+
+    与 assign_species 的确定性抽取不同——这里每次调用结果都可能不同，
+    且保证不会抽回 `exclude`（当前同款）。可见目录里只剩 exclude 一个
+    物种时无法重抽，返回 None。
+    """
+    rng = rng or random.SystemRandom()
+    by_rarity = current_catalog().by_rarity
+    tiers: list[str] = []
+    weights: list[int] = []
+    for tier, weight in RARITY_WEIGHT.items():
+        pool = [sp for sp in by_rarity.get(tier, []) if sp != exclude]
+        if pool:
+            tiers.append(tier)
+            weights.append(weight)
+    if not tiers:
+        return None
+    chosen_tier = rng.choices(tiers, weights=weights, k=1)[0]
+    pool = [sp for sp in by_rarity[chosen_tier] if sp != exclude]
+    return rng.choice(pool)

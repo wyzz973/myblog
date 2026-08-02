@@ -11,8 +11,16 @@ import {
   STATE_EYE,
   STAT_KEYS,
   rarityStars,
+  registerSpecies,
   useSpecies,
 } from './pet/species.js';
+import BubbleMarkdown from './pet/bubbleMarkdown.jsx';
+import ChatHistory from './pet/ChatHistory.jsx';
+import {
+  DEFAULT_PROACTIVE_THRESHOLDS,
+  normalizeThresholds,
+  parseMutedUntil,
+} from './pet/proactive.js';
 
 const STATES = {
   idle:         { label: 'idle',         bob: 2.8, tint: null,      icon: null,  hint: 'idle' },
@@ -141,7 +149,10 @@ export default function AsciiPet({ hint = null }) {
   // server's `assigned_species` as the source of truth.
   const [bodyKey, setBodyKey] = useState(() => lsGet('pet.body') || 'cat');  // placeholder; replaced on first /api/pet/config response
   const [petEnabled, setPetEnabled] = useState(true);
+  const [canChange, setCanChange] = useState(false);
   const [celebrate, setCelebrate] = useState(null);  // species key when celebrating
+  // 主动提示阈值:启动用硬编码默认,config 一到就换成站长配置。
+  const thresholdsRef = useRef({ ...DEFAULT_PROACTIVE_THRESHOLDS });
   useEffect(() => {
     let alive = true;
     fetch('/api/pet/config')
@@ -149,6 +160,17 @@ export default function AsciiPet({ hint = null }) {
       .then((j) => {
         if (!alive || !j?.assigned_species) return;
         setPetEnabled(j.enabled !== false);
+        setCanChange(j.visitor_can_change === true);
+        thresholdsRef.current = normalizeThresholds(j.proactive_thresholds);
+        // 静音以服务端为准:字段在(哪怕是 null)就覆盖本地;
+        // 老后端没这个字段时保留 localStorage 兜底值。
+        if ('proactive_muted_until' in j) {
+          const until = parseMutedUntil(j.proactive_muted_until);
+          quietUntil.current = until;
+          setQuietOn(until > Date.now());
+          if (until > 0) lsSet('pet.quietUntil', until);
+          else lsRemove('pet.quietUntil');
+        }
         const k = j.assigned_species;
         if (!SPECIES[k]) return;
         if (k !== bodyKey) {
@@ -195,7 +217,14 @@ export default function AsciiPet({ hint = null }) {
   const [hidden, setHidden] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatText, setChatText] = useState('');
+  // 本次会话的聊天记录(不持久化,组件卸载即清)。chatOpen 时在输入框
+  // 上方以迷你气泡叠层回放,关闭聊天只是不再渲染,state 留着。
+  const [chatLog, setChatLog] = useState([]);
+  const chatLogId = useRef(0);
   const [proactivePrompt, setProactivePrompt] = useState(null);
+  // quiet 开关的显示态(按钮文案用);真正的判定走 quietUntil ref。
+  const [quietOn, setQuietOn] = useState(() => Number(lsGet('pet.quietUntil') || 0) > Date.now());
+  const [rerolling, setRerolling] = useState(false);
   const [gaze, setGaze] = useState({ x: 0, y: 0 });
   const [flail, setFlail] = useState(false);
   const [poke, setPoke] = useState(false);
@@ -217,6 +246,9 @@ export default function AsciiPet({ hint = null }) {
   const quietUntil = useRef(Number(lsGet('pet.quietUntil') || 0));
   const proactiveSeen = useRef(new Set());
   const proactiveCount = useRef(0);
+  // 首页推荐按「本页停留」计时:场景(页面类型+路径)一变就重置。
+  const pageEnterAt = useRef(Date.now());
+  const lastSceneKey = useRef('');
 
   useEffect(() => {
     return () => clearTimeout(longPressTimer.current);
@@ -479,8 +511,9 @@ export default function AsciiPet({ hint = null }) {
     let accumulated = '';
     let firstChunkReceived = false;
     let terminal = null; // 'done' | 'fallback' | 'rate_limited' | 'error'
+    let payload = payloadOverride;
     try {
-      const payload = payloadOverride || buildSummonPayload({
+      payload = payloadOverride || buildSummonPayload({
         maxSelectionChars: 500,
         clientContext: getScene(),
       });
@@ -540,6 +573,10 @@ export default function AsciiPet({ hint = null }) {
       accumulated = text;
       setSpeech({ text, full: text, typing: false });
     }
+    // 记进聊天历史叠层;独白是宠物自言自语,不算「对话」,不入史。
+    if (payload?.mode !== 'idle_monologue') {
+      pushChatLog('pet', accumulated);
+    }
     if (terminal !== 'rate_limited') {
       setState('happy');
       tempStateUntil.current = Date.now() + 1400;
@@ -550,11 +587,21 @@ export default function AsciiPet({ hint = null }) {
     setSummoningBoth(false);
   };
 
+  const pushChatLog = (role, text) => {
+    const t = (text || '').trim();
+    if (!t) return;
+    chatLogId.current += 1;
+    const entry = { id: chatLogId.current, role, text: t };
+    // 只留最近 4 轮(8 条):叠层最多也就展示这些,长会话别吃内存。
+    setChatLog((log) => [...log, entry].slice(-8));
+  };
+
   const submitChat = (mode = null, message = chatText, intent = null) => {
     const text = (message || '').trim();
     setChatText('');
     setChatOpen(false);
     setProactivePrompt(null);
+    if (text) pushChatLog('visitor', text);
     if (!text && !mode) {
       summonSpeech();
       return;
@@ -570,14 +617,85 @@ export default function AsciiPet({ hint = null }) {
     summonSpeech(payload);
   };
 
-  const setQuietMode = () => {
-    const until = Date.now() + QUIET_MODE_MS;
-    quietUntil.current = until;
-    lsSet('pet.quietUntil', until);
-    setProactivePrompt(null);
-    setSpeech({ text: '安静 30 分钟。', full: '安静 30 分钟。', typing: false });
+  // 说一句系统短句(quiet/换宠物这类本地反馈),几秒后自动消失。
+  const sayLocal = (text, ms = 5000) => {
+    setSpeech({ text, full: text, typing: false });
     clearTimeout(speechTimer.current);
-    speechTimer.current = setTimeout(() => setSpeech(null), 5000);
+    speechTimer.current = setTimeout(() => setSpeech(null), ms);
+  };
+
+  // quiet 开关:优先走服务端(POST /pet/quiet,30 分钟;再点解除),
+  // 服务端不可达时退回 localStorage 本地静默——仅作离线兜底。
+  const setQuietMode = async () => {
+    const turningOn = quietUntil.current <= Date.now();
+    const minutes = turningOn ? Math.round(QUIET_MODE_MS / 60000) : 0;
+    let until = turningOn ? Date.now() + QUIET_MODE_MS : 0;
+    try {
+      const r = await fetch('/api/pet/quiet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ minutes }),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        until = parseMutedUntil(j?.proactive_muted_until);
+      }
+      // 非 2xx(限流等)按本地估算继续——访客的意图先在本地生效。
+    } catch { /* 离线:直接用本地估算值 */ }
+    quietUntil.current = until;
+    setQuietOn(until > Date.now());
+    if (until > 0) lsSet('pet.quietUntil', until);
+    else lsRemove('pet.quietUntil');
+    setProactivePrompt(null);
+    sayLocal(until > Date.now() ? '安静 30 分钟。' : '好，我继续陪你。');
+  };
+
+  // 「换一只宠物」:species=null 加权随机重抽(后端保证不抽回同款)。
+  const rerollSpecies = async () => {
+    if (rerolling) return;
+    setRerolling(true);
+    try {
+      const r = await fetch('/api/pet/species/choose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ species: null }),
+      });
+      if (!r.ok) {
+        sayLocal(
+          r.status === 403 ? '站长把换宠物的门关上了。'
+            : r.status === 429 ? '换得太勤了，喘口气再来。'
+              : r.status === 409 ? '目录里暂时没有别的伙伴可换。'
+                : '换宠物失败了，再试一次？',
+          6000,
+        );
+        return;
+      }
+      const row = await r.json();
+      if (!row?.id) return;
+      const sp = registerSpecies(row);
+      setBodyKey(row.id);
+      lsSet('pet.body', row.id);
+      // rare 以上复用 legendary 庆祝动画;common/uncommon 用 poke。
+      if (['rare', 'epic', 'legendary'].includes(row.rarity)) {
+        setCelebrate(row.id);
+        if (row.rarity === 'legendary') lsSet(`pet.celebrated.${row.id}`, '1');
+        setTimeout(() => setCelebrate(null), 1100);
+      } else {
+        setPoke(true);
+        setTimeout(() => setPoke(false), 400);
+      }
+      // 自我介绍:本地拿返回的 trait/personality 拼,不调 LLM。
+      const bits = [`嗨，我是新伙伴「${row.name || row.id}」！`];
+      if (sp.trait) bits.push(`${sp.trait}。`);
+      if (sp.personality) bits.push(`性格是${sp.personality}的那种。`);
+      sayLocal(bits.join(''), 9000);
+    } catch {
+      sayLocal('网络不给力，宠物没换成。', 6000);
+    } finally {
+      setRerolling(false);
+      // 结果都用气泡说话,面板留着只会挡住宠物,收掉。
+      setPanelOpen(false);
+    }
   };
 
   // ── 主时钟 ──
@@ -608,6 +726,15 @@ export default function AsciiPet({ hint = null }) {
 
       if (n % SLOW_TICK_EVERY !== 0) return;
 
+      // 本页停留计时:只看页面本身(类型+路径),与宠物状态无关,
+      // 所以放在所有闸门之前——气泡开着也不该打断驻留累计。
+      const scene = getScene();
+      const sceneKey = `${scene.page_type || ''}|${scene.path || ''}`;
+      if (sceneKey !== lastSceneKey.current) {
+        lastSceneKey.current = sceneKey;
+        pageEnterAt.current = now;
+      }
+
       // 1200ms：安静太久了自己念叨一句。
       if (petEnabled && !hidden && !panelOpen && !profileOpen && !mini
         && !summoningRef.current && !speech
@@ -620,43 +747,51 @@ export default function AsciiPet({ hint = null }) {
       }
 
       // PROACTIVE_CHECK_MS：看读者卡在哪儿，够条件就冒一个可点的提议。
+      // 阈值读 config.proactive_thresholds(站长可调),缺省回退硬编码。
       if (!petEnabled || hidden || panelOpen || profileOpen || mini || chatOpen) return;
       if (now < quietUntil.current) return;
       if (summoningRef.current || speech || proactivePrompt) return;
-      if (proactiveCount.current >= 4) return;
-      const scene = getScene();
-      if (scene.page_type !== 'post') return;
+      const th = thresholdsRef.current;
+      if (proactiveCount.current >= th.max_per_visit) return;
       const behavior = currentBehavior();
       if ((behavior.proactiveLevel || 0) <= 0) return;
-      if (scene.recent_action === 'reached_end' || Number(scene.read_progress || 0) >= 98) {
-        const key = `done:${scene.post_id || scene.path || 'post'}`;
-        if (!proactiveSeen.current.has(key)) {
-          proactiveSeen.current.add(key);
-          proactiveCount.current += 1;
-          setProactivePrompt({
-            key,
-            text: '要我总结一下吗？',
-            mode: 'article_finished',
-            intent: 'article_finished',
-          });
-        }
+      const firePrompt = (key, prompt) => {
+        if (proactiveSeen.current.has(key)) return;
+        proactiveSeen.current.add(key);
+        proactiveCount.current += 1;
+        setProactivePrompt({ key, ...prompt });
+      };
+      // 首页:逛了一会儿还没点进文章,提议挑一篇。
+      if (scene.page_type === 'home') {
+        const hasPosts = Number(scene.post_count || 0) > 0
+          || (Array.isArray(scene.visible_posts) && scene.visible_posts.length > 0);
+        if (!hasPosts) return;
+        if ((now - pageEnterAt.current) / 1000 < th.home_dwell_s) return;
+        firePrompt(`home:${scene.path || '/'}`, {
+          text: '要我从最近的文章里挑一篇吗？',
+          mode: 'recommend_next',
+          intent: 'recommend_next',
+        });
+        return;
+      }
+      if (scene.page_type !== 'post') return;
+      if (scene.recent_action === 'reached_end' || Number(scene.read_progress || 0) >= th.end_progress) {
+        firePrompt(`done:${scene.post_id || scene.path || 'post'}`, {
+          text: '要我总结一下吗？',
+          mode: 'article_finished',
+          intent: 'article_finished',
+        });
         return;
       }
       if (
         (scene.visible_block_type === 'code' || scene.selection_kind === 'code')
-        && Number(scene.dwell_seconds || 0) >= 20
+        && Number(scene.dwell_seconds || 0) >= th.code_dwell_s
       ) {
-        const key = `code:${scene.post_id || scene.path || 'post'}:${scene.active_heading || ''}`;
-        if (!proactiveSeen.current.has(key)) {
-          proactiveSeen.current.add(key);
-          proactiveCount.current += 1;
-          setProactivePrompt({
-            key,
-            text: '要我解释这段吗？',
-            mode: 'code_assist',
-            intent: 'code_assist',
-          });
-        }
+        firePrompt(`code:${scene.post_id || scene.path || 'post'}:${scene.active_heading || ''}`, {
+          text: '要我解释这段吗？',
+          mode: 'code_assist',
+          intent: 'code_assist',
+        });
       }
     };
   });
@@ -741,9 +876,14 @@ export default function AsciiPet({ hint = null }) {
     ? { left: window.innerWidth - (peeking ? 85 : 60), transition: 'left 0.2s ease' }
     : {};
 
+  // 聊天框与历史叠层默认开在宠物左侧(right:105%)。宠物被拖到屏幕
+  // 左半区时那边没有空间,整块会伸出视口 —— 此时翻到右侧开。
+  const chatFlipped = pos.x < (typeof window !== 'undefined' ? window.innerWidth : 1280) / 2;
+
   return (
     <div
       ref={petRef}
+      data-chat-side={chatFlipped ? 'right' : 'left'}
       className={`clawd-pet ${state} ${mini ? 'mini' : ''} ${flail ? 'flail' : ''} ${poke ? 'poke' : ''}`}
       style={{
         position: 'fixed',
@@ -763,7 +903,8 @@ export default function AsciiPet({ hint = null }) {
     >
       {celebrate && createPortal(
         <div className="legendary-celebrate" style={{ '--c': SPECIES[celebrate]?.color || color }}>
-          <span className="legendary-text">✦ legendary ✦</span>
+          {/* 重抽到 rare/epic 也复用这层庆祝,文案跟着稀有度走 */}
+          <span className="legendary-text">✦ {SPECIES[celebrate]?.rarity || 'legendary'} ✦</span>
           <span className="legendary-sub">{celebrate}</span>
           <span className="legendary-spark s1">✦</span>
           <span className="legendary-spark s2">✧</span>
@@ -792,6 +933,11 @@ export default function AsciiPet({ hint = null }) {
         >
           ?
         </button>
+      )}
+
+      {/* 聊天历史叠层:输入框上方回放最近几轮,关闭聊天即隐藏 */}
+      {chatOpen && !mini && !profileOpen && (
+        <ChatHistory log={chatLog} color={color} flipped={chatFlipped} />
       )}
 
       {chatOpen && !mini && !profileOpen && (
@@ -864,12 +1010,20 @@ export default function AsciiPet({ hint = null }) {
               <Dots />
             ) : (
               <span className="clawd-bubble-text">
-                <span>{bubbleText}</span>
-                {isTyping && <span className="clawd-caret">▍</span>}
-                {hasHiddenTail && (
-                  <span className="clawd-bubble-tail" aria-hidden="true">
-                    {bubbleFull.slice(bubbleText.length)}
-                  </span>
+                {isTyping ? (
+                  // 打字机阶段按纯文本逐字渲染,记号原样露出;
+                  // done 后整段切浅 markdown(粗体/斜体/行内码/代码块)。
+                  <>
+                    <span>{bubbleText}</span>
+                    <span className="clawd-caret">▍</span>
+                    {hasHiddenTail && (
+                      <span className="clawd-bubble-tail" aria-hidden="true">
+                        {bubbleFull.slice(bubbleText.length)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <BubbleMarkdown text={bubbleText} />
                 )}
               </span>
             )}
@@ -1045,13 +1199,28 @@ export default function AsciiPet({ hint = null }) {
             >pet</button>
             <button
               onClick={() => { setQuietMode(); setPanelOpen(false); }}
+              title={quietOn ? '解除静音' : '安静 30 分钟'}
               style={{
                 flex: 1, fontSize: 10, padding: '6px 8px', border: '1px solid var(--line)',
                 borderRadius: 3, background: 'var(--bg-3)', color: 'var(--fg-3)', cursor: 'pointer',
                 fontFamily: "'JetBrains Mono', monospace",
               }}
-            >quiet</button>
+            >{quietOn ? 'unquiet' : 'quiet'}</button>
           </div>
+
+          {/* 站长开了 visitor_can_change 才有的入口:加权随机重抽 */}
+          {canChange && (
+            <button
+              onClick={rerollSpecies}
+              disabled={rerolling}
+              style={{
+                fontSize: 10, padding: '6px 8px', border: '1px solid var(--line)',
+                borderRadius: 3, background: 'var(--bg-3)', color: 'var(--fg-3)',
+                cursor: rerolling ? 'default' : 'pointer', opacity: rerolling ? 0.6 : 1,
+                fontFamily: "'JetBrains Mono', monospace",
+              }}
+            >{rerolling ? '抽签中…' : '换一只宠物'}</button>
+          )}
 
           <div className="pet-panel-row" style={{ display: 'flex', gap: 4 }}>
             <button

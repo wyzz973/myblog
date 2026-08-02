@@ -5,9 +5,10 @@ import asyncio
 import json
 import random
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 import structlog
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from redis.asyncio import Redis
 from sqlalchemy import delete, select
@@ -16,7 +17,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import AsyncSessionLocal, get_session
 from app.models import PetMessage, PetSpecies, PetUsageEvent, PetVisitorProfile, Post, SiteMeta, Tag
 from app.redis import get_redis
-from app.schemas.pet import PetConfig, PetMode, PublicPetConfig, SummonRequest
+from app.schemas.pet import (
+    PetConfig,
+    PetMode,
+    PublicPetConfig,
+    QuietRequest,
+    QuietResponse,
+    SpeciesChooseRequest,
+    SummonRequest,
+)
 from app.schemas.pet_species import PetSpeciesOut
 from app.services import integrations as integrations_svc
 from app.services import (
@@ -300,6 +309,33 @@ async def _persist_turn(
                 pass
 
 
+def _muted_until_iso(profile: PetVisitorProfile | None) -> str | None:
+    """静音截止时间的公开表示——未静音或已过期一律 null，前端不用自己算。"""
+    if profile is None or profile.proactive_muted_until is None:
+        return None
+    until = profile.proactive_muted_until
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=UTC)
+    if until <= datetime.now(UTC):
+        return None
+    return until.isoformat()
+
+
+async def _action_minute_limited(
+    redis: Redis, *, ip_key: str, action: str, limit: int
+) -> bool:
+    """设置类动作（quiet／species 切换）的每分钟限流。
+
+    复用 check_pet 的 per_ip_per_min 限值，但用独立计数键——调设置
+    不该消耗召唤的日配额，也不该被召唤挤掉。"""
+    key = f"rl:pet:{action}:{ip_key}:1m"
+    pipe = redis.pipeline()
+    pipe.incr(key)
+    pipe.expire(key, 60, nx=True)
+    count, _ = await pipe.execute()
+    return int(count) > limit
+
+
 async def _touch_profile(
     s: AsyncSession, *, visitor_hash: str, species: str, locale: str | None, log_prefix: str
 ) -> PetVisitorProfile | None:
@@ -315,12 +351,29 @@ async def _touch_profile(
 
 
 async def _load_prior(
-    redis: Redis, cfg: PetConfig, visitor_hash: str, *, log_prefix: str
+    redis: Redis,
+    cfg: PetConfig,
+    visitor_hash: str,
+    *,
+    s: AsyncSession,
+    profile: PetVisitorProfile | None,
+    log_prefix: str,
 ) -> list[dict]:
+    """短期上下文优先；Redis 为空（miss／过期）且访客有历史互动时，
+    从 pet_message 归档回灌最近几轮。只在 ctx 空时回灌，绝不混拼。"""
     try:
-        return await pet_context.load(redis, visitor_hash, max_turns=cfg.context_window_turns)
+        prior = await pet_context.load(redis, visitor_hash, max_turns=cfg.context_window_turns)
     except Exception as e:  # noqa: BLE001
         log.warning(f"{log_prefix}.ctx_load_failed", error=repr(e))
+        prior = []
+    if prior:
+        return prior
+    if profile is None or not (profile.interaction_count or 0):
+        return prior
+    try:
+        return await pet_context.backfill_from_archive(s, visitor_hash)
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"{log_prefix}.ctx_backfill_failed", error=repr(e))
         return []
 
 
@@ -419,7 +472,7 @@ async def public_pet_config(
             samesite="lax",
             httponly=False,
         )
-    await _touch_profile(
+    profile = await _touch_profile(
         s, visitor_hash=visitor_hash, species=assigned,
         locale=request.headers.get("accept-language", "")[:32] or None,
         log_prefix="pet_config",
@@ -429,7 +482,100 @@ async def public_pet_config(
         assigned_species=assigned,
         hat=cfg.hat, tint=cfg.tint,
         enabled=cfg.enabled, visitor_can_change=cfg.visitor_can_change,
+        proactive_thresholds=cfg.proactive_thresholds,
+        proactive_muted_until=_muted_until_iso(profile),
     )
+
+
+@router.post("/pet/quiet", response_model=QuietResponse)
+async def public_pet_quiet(
+    req: QuietRequest,
+    request: Request,
+    response: Response,
+    s: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
+) -> QuietResponse:
+    """访客自助静音：minutes=5..1440 设置 proactive 静音，0 解除。
+
+    以 pet_identity 解析访客身份，写 profile.proactive_muted_until；
+    服务端持久化让静音跨设备、跨标签页生效（同一 pet_vid）。"""
+    cfg = await _load_pet_config(s)
+    if await _action_minute_limited(
+        redis, ip_key=client_ip_key_part(request), action="quiet", limit=cfg.per_ip_per_min
+    ):
+        raise HTTPException(status_code=429, detail="太频繁了，稍后再试")
+    signed_vid, visitor_hash, is_new_vid = pet_identity.ensure_signed_vid(
+        request.cookies.get(pet_identity.COOKIE_NAME)
+    )
+    if is_new_vid:
+        _set_vid_cookie(response, signed_vid)
+    assigned = await _resolve_species(s, request)
+    profile = await pet_profiles.touch(
+        s, visitor_hash=visitor_hash, species=assigned,
+        locale=request.headers.get("accept-language", "")[:32] or None,
+    )
+    profile.proactive_muted_until = (
+        None if req.minutes == 0 else datetime.now(UTC) + timedelta(minutes=req.minutes)
+    )
+    await s.commit()
+    return QuietResponse(proactive_muted_until=_muted_until_iso(profile))
+
+
+@router.post("/pet/species/choose", response_model=PetSpeciesOut)
+async def public_pet_species_choose(
+    req: SpeciesChooseRequest,
+    request: Request,
+    response: Response,
+    s: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
+) -> PetSpeciesOut:
+    """访客主动更换物种（仅当 owner 打开 visitor_can_change）。
+
+    species=null 表示随机重抽：沿用稀有度权重但换真随机种子，
+    且保证不会抽回当前同款。指定 species 时必须在可见目录内。
+    写 profile.species 并刷新 pet_id cookie，返回新物种完整信息。"""
+    cfg = await _load_pet_config(s)
+    if not cfg.visitor_can_change:
+        raise HTTPException(status_code=403, detail="站长未开放访客更换物种")
+    if await _action_minute_limited(
+        redis, ip_key=client_ip_key_part(request), action="species", limit=cfg.per_ip_per_min
+    ):
+        raise HTTPException(status_code=429, detail="太频繁了，稍后再试")
+    signed_vid, visitor_hash, is_new_vid = pet_identity.ensure_signed_vid(
+        request.cookies.get(pet_identity.COOKIE_NAME)
+    )
+    current = await _resolve_species(s, request)
+    if req.species is None:
+        chosen = pet_assignment.reroll_species(exclude=current)
+        if chosen is None:
+            raise HTTPException(status_code=409, detail="目录里没有可更换的其它物种")
+    else:
+        chosen = req.species
+    row = (
+        await s.execute(
+            select(PetSpecies).where(PetSpecies.id == chosen, PetSpecies.visible.is_(True))
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=400, detail="species 不在可见目录内")
+    profile = await pet_profiles.touch(
+        s, visitor_hash=visitor_hash, species=chosen,
+        locale=request.headers.get("accept-language", "")[:32] or None,
+    )
+    profile.species = chosen
+    await s.commit()
+    if is_new_vid:
+        _set_vid_cookie(response, signed_vid)
+    # 换宠即换 cookie——后续 summon／config 都以 pet_id cookie 为准。
+    response.set_cookie(
+        key=pet_assignment.COOKIE_NAME,
+        value=pet_assignment.sign_cookie(chosen),
+        max_age=pet_assignment.COOKIE_MAX_AGE,
+        path="/",
+        samesite="lax",
+        httponly=False,
+    )
+    return PetSpeciesOut.model_validate(row)
 
 
 async def _resolve_secrets(s: AsyncSession, providers: list[str]) -> dict[str, dict]:
@@ -528,7 +674,9 @@ async def public_pet_summon(
             pet_profiles.background_summary(profile) if cfg.enable_long_term_memory else None
         ),
     )
-    prior = await _load_prior(redis, cfg, visitor_hash, log_prefix="pet_summon")
+    prior = await _load_prior(
+        redis, cfg, visitor_hash, s=s, profile=profile, log_prefix="pet_summon"
+    )
     messages = pet_prompt.build_messages(
         cfg, mode=mode, title=title, tag=tag_label, summary=summary,
         selection=selection, message=req.message, intent=req.intent,
@@ -696,7 +844,9 @@ async def public_pet_summon_stream(
             pet_profiles.background_summary(profile) if cfg.enable_long_term_memory else None
         ),
     )
-    prior = await _load_prior(redis, cfg, visitor_hash, log_prefix="pet_summon_stream")
+    prior = await _load_prior(
+        redis, cfg, visitor_hash, s=s, profile=profile, log_prefix="pet_summon_stream"
+    )
     messages = pet_prompt.build_messages(
         cfg, mode=mode,
         title=title, tag=tag_label, summary=summary, selection=selection,

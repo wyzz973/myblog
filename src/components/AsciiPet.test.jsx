@@ -105,6 +105,8 @@ describe('AsciiPet', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     __resetSpeciesForTests();
+    // 场景是挂在 window 上的全局,别让上一个用例的页面状态漏进下一个。
+    delete window.__petScene;
   });
 
   it('does not render when public config disables the pet', async () => {
@@ -588,6 +590,295 @@ describe('AsciiPet', () => {
       expect(document.querySelector('.clawd-pet').className).toContain('error');
 
       vi.useRealTimers();
+    });
+  });
+
+  describe('气泡浅 markdown', () => {
+    const enc = (o) => new TextEncoder().encode(`data: ${JSON.stringify(o)}\n\n`);
+
+    it('typing 阶段按纯文本渲染,done 后切 markdown', async () => {
+      vi.useFakeTimers();
+      fetch.mockResolvedValueOnce(configResponse());
+      // 一条能手动放行的流:chunk 落地后卡住 → 检查纯文本 → 放行 done → 检查 markdown。
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const read = vi.fn()
+        .mockResolvedValueOnce({
+          value: enc({ type: 'chunk', text: '看 **重点** 和 `x=1`' }),
+          done: false,
+        })
+        .mockImplementationOnce(() => gate.then(() => ({
+          value: enc({ type: 'done' }),
+          done: false,
+        })))
+        .mockResolvedValue({ value: undefined, done: true });
+      fetch.mockResolvedValueOnce({ ok: true, body: { getReader: () => ({ read }) } });
+
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+
+      tapPet(document.querySelector('.clawd-pet'));
+      await act(async () => { vi.advanceTimersByTime(300); await flush(); });
+
+      const typingBubble = document.querySelector('.clawd-bubble');
+      expect(typingBubble.textContent).toContain('**重点**');
+      expect(typingBubble.querySelector('strong')).toBeNull();
+      expect(typingBubble.querySelector('code')).toBeNull();
+
+      await act(async () => { release(); await flush(10); });
+      const doneBubble = document.querySelector('.clawd-bubble');
+      expect(doneBubble.querySelector('strong')).toHaveTextContent('重点');
+      expect(doneBubble.querySelector('code')).toHaveTextContent('x=1');
+      expect(doneBubble.textContent).not.toContain('**');
+
+      vi.useRealTimers();
+    });
+  });
+
+  describe('聊天历史叠层', () => {
+    it('重开聊天时回放本轮对话:访客右宠物左、旧的更淡;关闭只藏不清', async () => {
+      fetch.mockResolvedValueOnce(configResponse());
+      fetch.mockResolvedValueOnce(sseResponse([{ type: 'fallback', text: 'chat ok' }]));
+
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      fireEvent.click(screen.getByTitle('chat with pet'));
+      const input = screen.getByLabelText('message pet');
+      fireEvent.change(input, { target: { value: '你好呀' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(screen.getByText('chat ok')).toBeInTheDocument());
+
+      // 发送后聊天框已收起 → 历史叠层不渲染。
+      expect(document.querySelector('.pet-chat-history')).toBeNull();
+
+      fireEvent.click(screen.getByTitle('chat with pet'));
+      const history = document.querySelector('.pet-chat-history');
+      expect(history).toBeTruthy();
+      const rows = history.querySelectorAll('.pet-chat-history-row');
+      expect(rows).toHaveLength(2);
+      expect(rows[0].className).toContain('visitor');
+      expect(rows[0].style.justifyContent).toBe('flex-end');
+      expect(rows[0].textContent).toBe('你好呀');
+      expect(rows[0].style.opacity).toBe('0.5');
+      expect(rows[1].className).toContain('pet');
+      expect(rows[1].style.justifyContent).toBe('flex-start');
+      expect(rows[1].textContent).toBe('chat ok');
+      expect(rows[1].style.opacity).toBe('1');
+
+      // × 关闭:叠层消失;再打开还在(state 保留到组件卸载)。
+      fireEvent.click(screen.getByTitle('close chat'));
+      expect(document.querySelector('.pet-chat-history')).toBeNull();
+      fireEvent.click(screen.getByTitle('chat with pet'));
+      expect(document.querySelectorAll('.pet-chat-history-row')).toHaveLength(2);
+    });
+
+    it('idle 独白不进聊天历史', async () => {
+      vi.useFakeTimers();
+      fetch.mockResolvedValueOnce(configResponse());
+      fetch.mockResolvedValueOnce(sseResponse([{ type: 'fallback', text: 'idle meow' }]));
+
+      render(<AsciiPet />);
+      await act(async () => { await Promise.resolve(); });
+      await act(async () => {
+        vi.advanceTimersByTime(IDLE_MONOLOGUE_MS + 1200);
+        vi.advanceTimersByTime(IDLE_MONOLOGUE_MS);
+        await flush();
+      });
+      expect(screen.getByText('idle meow')).toBeInTheDocument();
+      vi.useRealTimers();
+
+      fireEvent.click(screen.getByTitle('chat with pet'));
+      expect(document.querySelector('.pet-chat-history')).toBeNull();
+    });
+  });
+
+  describe('换一只宠物', () => {
+    const SPECIES_ROW = {
+      id: 'octopus', name: 'Octopus', rarity: 'rare', color: '#5c9ddc',
+      trait_zh: '八爪调试大师', personality_zh: '冷静', description_zh: '八条腿同时改八个 bug',
+      frames: CAT_FIXTURE.frames, behavior: {}, stats: CAT_FIXTURE.stats,
+      visible: true, sort_order: 3,
+      created_at: '2026-07-01T00:00:00Z', updated_at: '2026-07-01T00:00:00Z',
+    };
+
+    it('visitor_can_change 关闭时设置面板没有换宠物入口', async () => {
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+      fireEvent.click(screen.getByTitle('open settings'));
+      expect(screen.queryByText('换一只宠物')).not.toBeInTheDocument();
+    });
+
+    it('重抽到 rare:POST species/choose {species:null},庆祝层 + 本地拼自我介绍', async () => {
+      fetch.mockResolvedValueOnce(configResponse({ visitor_can_change: true }));
+      fetch.mockResolvedValueOnce({ ok: true, json: async () => SPECIES_ROW });
+
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      fireEvent.click(screen.getByTitle('open settings'));
+      fireEvent.click(screen.getByText('换一只宠物'));
+
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      expect(fetch.mock.calls[1][0]).toBe('/api/pet/species/choose');
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ species: null });
+
+      await waitFor(() => expect(document.querySelector('.legendary-celebrate')).toBeTruthy());
+      expect(document.querySelector('.legendary-text')).toHaveTextContent('rare');
+      expect(document.querySelector('.legendary-sub')).toHaveTextContent('octopus');
+      // 自我介绍是本地拼的(trait + personality),没有第三次 fetch。
+      expect(screen.getByText(/新伙伴「Octopus」/)).toBeInTheDocument();
+      expect(screen.getByText(/八爪调试大师/)).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      // 新物种已入目录,localStorage 缓存同步。
+      expect(SPECIES.octopus).toBeTruthy();
+      expect(store.get('pet.body')).toBe('octopus');
+    });
+
+    it('重抽到 common:poke 动画,不放庆祝层', async () => {
+      fetch.mockResolvedValueOnce(configResponse({ visitor_can_change: true }));
+      fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ...SPECIES_ROW, id: 'snail', name: 'Snail', rarity: 'common' }),
+      });
+
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      fireEvent.click(screen.getByTitle('open settings'));
+      fireEvent.click(screen.getByText('换一只宠物'));
+
+      await waitFor(() => expect(screen.getByText(/新伙伴「Snail」/)).toBeInTheDocument());
+      expect(document.querySelector('.clawd-pet').className).toContain('poke');
+      expect(document.querySelector('.legendary-celebrate')).toBeNull();
+    });
+
+    it('403 时气泡提示站长未开放,物种不变', async () => {
+      fetch.mockResolvedValueOnce(configResponse({ visitor_can_change: true }));
+      fetch.mockResolvedValueOnce({ ok: false, status: 403 });
+
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      fireEvent.click(screen.getByTitle('open settings'));
+      fireEvent.click(screen.getByText('换一只宠物'));
+
+      await waitFor(() => expect(screen.getByText('站长把换宠物的门关上了。')).toBeInTheDocument());
+      // 没换成:pet.body 缓存不会被写(初始 cat 与 config 一致时本就不落盘)。
+      expect(store.get('pet.body')).toBeUndefined();
+    });
+  });
+
+  describe('主动阈值与首页推荐', () => {
+    it('首页停留达到 home_dwell_s 后冒推荐气泡,点击按 recommend_next 召唤', async () => {
+      vi.useFakeTimers();
+      window.__petScene = () => ({ page_type: 'home', path: '/', post_count: 5 });
+      fetch.mockResolvedValueOnce(configResponse({
+        proactive_thresholds: {
+          max_per_visit: 4, code_dwell_s: 20, end_progress: 98, home_dwell_s: 1,
+        },
+      }));
+      fetch.mockResolvedValueOnce(sseResponse([{ type: 'fallback', text: '给你挑了一篇' }]));
+
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+
+      // 第一拍(1.2s)只把驻留计时落在首页;第二拍(2.4s)驻留 1.2s ≥ 1s → 冒泡。
+      await act(async () => { vi.advanceTimersByTime(1300); await flush(); });
+      expect(screen.queryByText('要我从最近的文章里挑一篇吗？')).not.toBeInTheDocument();
+      await act(async () => { vi.advanceTimersByTime(1300); await flush(); });
+      expect(screen.getByText('要我从最近的文章里挑一篇吗？')).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('要我从最近的文章里挑一篇吗？'));
+        await flush();
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      const body = JSON.parse(fetch.mock.calls[1][1].body);
+      expect(body.mode).toBe('recommend_next');
+      expect(body.intent).toBe('recommend_next');
+      vi.useRealTimers();
+    });
+
+    it('首页没有文章时不推荐', async () => {
+      vi.useFakeTimers();
+      window.__petScene = () => ({ page_type: 'home', path: '/', post_count: 0 });
+      fetch.mockResolvedValueOnce(configResponse({
+        proactive_thresholds: {
+          max_per_visit: 4, code_dwell_s: 20, end_progress: 98, home_dwell_s: 1,
+        },
+      }));
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+      await act(async () => { vi.advanceTimersByTime(5000); await flush(); });
+      expect(screen.queryByText('要我从最近的文章里挑一篇吗？')).not.toBeInTheDocument();
+      vi.useRealTimers();
+    });
+
+    it('end_progress 阈值改读 config:进度 85 即触发总结提议', async () => {
+      vi.useFakeTimers();
+      window.__petScene = () => ({ page_type: 'post', post_id: 'x', read_progress: 85 });
+      fetch.mockResolvedValueOnce(configResponse({
+        proactive_thresholds: {
+          max_per_visit: 4, code_dwell_s: 20, end_progress: 80, home_dwell_s: 20,
+        },
+      }));
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+      await act(async () => { vi.advanceTimersByTime(1300); await flush(); });
+      expect(screen.getByText('要我总结一下吗？')).toBeInTheDocument();
+      vi.useRealTimers();
+    });
+
+    it('config 的 proactive_muted_until 在未来:本地静默,不冒任何提示', async () => {
+      vi.useFakeTimers();
+      window.__petScene = () => ({ page_type: 'home', path: '/', post_count: 5 });
+      const until = new Date(Date.now() + 3600000).toISOString();
+      fetch.mockResolvedValueOnce(configResponse({
+        proactive_thresholds: {
+          max_per_visit: 4, code_dwell_s: 20, end_progress: 98, home_dwell_s: 1,
+        },
+        proactive_muted_until: until,
+      }));
+      render(<AsciiPet />);
+      await act(async () => { await flush(); });
+      await act(async () => { vi.advanceTimersByTime(5000); await flush(); });
+      expect(screen.queryByText('要我从最近的文章里挑一篇吗？')).not.toBeInTheDocument();
+      // 服务端的静音截止落进了本地兜底。
+      expect(Number(store.get('pet.quietUntil'))).toBe(Date.parse(until));
+      vi.useRealTimers();
+    });
+
+    it('quiet 开关走服务端:开=POST 30 分钟,再点=minutes 0 解除', async () => {
+      fetch.mockResolvedValueOnce(configResponse());
+      const until = new Date(Date.now() + 30 * 60000).toISOString();
+      fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ proactive_muted_until: until }),
+      });
+
+      render(<AsciiPet />);
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pet/config'));
+
+      fireEvent.click(screen.getByTitle('open settings'));
+      fireEvent.click(screen.getByText('quiet'));
+      await waitFor(() => expect(screen.getByText('安静 30 分钟。')).toBeInTheDocument());
+      expect(fetch.mock.calls[1][0]).toBe('/api/pet/quiet');
+      expect(fetch.mock.calls[1][1].method).toBe('POST');
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ minutes: 30 });
+      expect(Number(store.get('pet.quietUntil'))).toBe(Date.parse(until));
+
+      // 解除:按钮已变成 unquiet,发 minutes=0,本地兜底清掉。
+      fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ proactive_muted_until: null }),
+      });
+      fireEvent.click(screen.getByTitle('open settings'));
+      fireEvent.click(screen.getByText('unquiet'));
+      await waitFor(() => expect(screen.getByText('好，我继续陪你。')).toBeInTheDocument());
+      expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ minutes: 0 });
+      expect(store.get('pet.quietUntil')).toBeUndefined();
     });
   });
 

@@ -477,6 +477,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .clawd-pet.mini .clawd-art { font-size: 11px; }
 .clawd-pet.mini .clawd-shadow { display: none; }
 
+/* mini 是「贴边偷看」态。容器比精灵宽,那圈空白会白白盖住正文与表单
+   并抢走点按 —— 容器整体透传,只有精灵本身接事件(事件照常冒泡到容器
+   上的拖拽/点击处理器)。 */
+.clawd-pet.mini { pointer-events: none; }
+.clawd-pet.mini .clawd-art { pointer-events: auto; }
+/* 触屏上再往外挪一截:留在屏内的把手更窄,压住输入框的概率更低。 */
+@media (pointer: coarse) {
+  .clawd-pet.mini .clawd-art { font-size: 10px; }
+}
+
 /* Panel */
 .pet-panel-btn {
   position: absolute;
@@ -520,6 +530,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   position: absolute;
   right: 105%;
   bottom: 32px;
+  /* data-chat-side=right 见 AsciiPet:宠物在屏幕左半区时翻到右侧开 */
   width: 260px;
   max-width: min(260px, calc(100vw - 32px));
   display: flex;
@@ -532,6 +543,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   box-shadow: 0 14px 34px rgba(0,0,0,0.52);
   animation: clawdPop 0.16s ease-out;
 }
+.clawd-pet[data-chat-side="right"] .pet-chat { right: auto; left: 105%; }
+
 .pet-chat input {
   min-width: 0;
   flex: 1;

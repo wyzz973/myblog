@@ -93,6 +93,28 @@ function _adaptRow(row) {
   };
 }
 
+function _register(row) {
+  const adapted = _adaptRow(row);
+  SPECIES[row.id] = adapted;
+  // Behavior keys are camelCase from the API (matches the legacy hardcode
+  // shape), so we can store as-is.
+  SPECIES_BEHAVIOR[row.id] = row.behavior || {};
+  return adapted;
+}
+
+/**
+ * 把单个物种行(PetSpeciesOut 形状)写进目录并通知订阅者。
+ * 「换一只宠物」(POST /pet/species/choose)返回的新物种走这里入库,
+ * AsciiPet 才能立刻用新 key 查到 frames/trait/personality。
+ */
+export function registerSpecies(row) {
+  const adapted = _register(row);
+  for (const fn of _subscribers) {
+    try { fn(); } catch { /* subscriber errors don't block registration */ }
+  }
+  return adapted;
+}
+
 /**
  * Fetch /api/pet/species and populate SPECIES + SPECIES_BEHAVIOR in place.
  * Memoized: subsequent calls return the cached promise. Call this once at
@@ -107,10 +129,7 @@ export function loadSpecies(fetchImpl = globalThis.fetch) {
     }
     const rows = await resp.json();
     for (const row of rows) {
-      SPECIES[row.id] = _adaptRow(row);
-      // Behavior keys are camelCase from the API (matches the legacy hardcode
-      // shape), so we can store as-is.
-      SPECIES_BEHAVIOR[row.id] = row.behavior || {};
+      _register(row);
     }
     for (const fn of _subscribers) {
       try { fn(); } catch { /* subscriber errors don't block hydration */ }

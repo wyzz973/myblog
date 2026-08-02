@@ -15,6 +15,7 @@ import {
   rarityStars,
   loadSpecies,
   isSpeciesLoaded,
+  registerSpecies,
   __resetSpeciesForTests,
 } from '../species.js';
 
@@ -91,6 +92,24 @@ describe('loadSpecies', () => {
     await loadSpecies(ok);
     expect(ok).toHaveBeenCalledTimes(1);
     expect(SPECIES.duck).toBeTruthy();
+  });
+});
+
+describe('registerSpecies', () => {
+  it('单行入库:适配 *_zh 字段并同步 behavior(换宠物后新物种立即可查)', () => {
+    const adapted = registerSpecies(SAMPLE_API_RESPONSE[1]);
+    expect(SPECIES.dragon).toBe(adapted);
+    expect(SPECIES.dragon.trait).toBe('prod firekeeper');
+    expect(SPECIES.dragon.personality).toBe('proud');
+    expect(SPECIES_BEHAVIOR.dragon).toEqual({
+      proactiveLevel: 4, idleFrequency: 'normal', localLines: [],
+    });
+  });
+
+  it('同 id 再注册覆盖旧行', () => {
+    registerSpecies(SAMPLE_API_RESPONSE[0]);
+    registerSpecies({ ...SAMPLE_API_RESPONSE[0], personality_zh: 'grumpy' });
+    expect(SPECIES.duck.personality).toBe('grumpy');
   });
 });
 

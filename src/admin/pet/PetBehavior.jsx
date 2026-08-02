@@ -62,6 +62,7 @@ function NumField({ label, value, onChange, min, max }) {
       <input
         type="number"
         className="a-input mono"
+        aria-label={label}
         min={min}
         max={max}
         value={value}
@@ -71,9 +72,22 @@ function NumField({ label, value, onChange, min, max }) {
   );
 }
 
+// 与后端 ProactiveThresholds 的默认值保持一致;旧配置缺这一段时,
+// 前端展示与提交都按默认值补齐。
+const THRESHOLD_DEFAULTS = {
+  max_per_visit: 4,
+  code_dwell_s: 20,
+  end_progress: 98,
+  home_dwell_s: 20,
+};
+
 export default function PetBehavior({ config, patch }) {
   const preset = detectPreset(config);
   const modes = Object.keys(config.per_mode_output_budget || {});
+  const thresholds = { ...THRESHOLD_DEFAULTS, ...(config.proactive_thresholds || {}) };
+  const patchThreshold = (key, v) => patch({
+    proactive_thresholds: { ...thresholds, [key]: v },
+  });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -109,6 +123,40 @@ export default function PetBehavior({ config, patch }) {
             checked={config.enable_long_term_memory !== false}
             onChange={(e) => patch({ enable_long_term_memory: e.target.checked })}
           >启用匿名长期记忆</Check>
+        </div>
+      </Panel>
+
+      <Panel title="主动提示阈值">
+        <p className="a-muted" style={{ margin: '0 0 12px' }}>
+          宠物在访客端主动开口的触发条件，保存后随公开配置下发。
+        </p>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            gap: 14,
+          }}
+        >
+          <NumField
+            label="单次访问提示上限（次）" min="0" max="50"
+            value={thresholds.max_per_visit}
+            onChange={(v) => patchThreshold('max_per_visit', v)}
+          />
+          <NumField
+            label="代码区停留触发（秒）" min="1" max="600"
+            value={thresholds.code_dwell_s}
+            onChange={(v) => patchThreshold('code_dwell_s', v)}
+          />
+          <NumField
+            label="读完判定进度（%）" min="50" max="100"
+            value={thresholds.end_progress}
+            onChange={(v) => patchThreshold('end_progress', v)}
+          />
+          <NumField
+            label="首页停留触发（秒）" min="1" max="600"
+            value={thresholds.home_dwell_s}
+            onChange={(v) => patchThreshold('home_dwell_s', v)}
+          />
         </div>
       </Panel>
 

@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -107,6 +107,37 @@ class SummonRequest(_Strict):
         return s or None
 
 
+class ProactiveThresholds(_Strict):
+    """主动开口的行为阈值——前端 proactive 引擎按这组数值判定触发时机。
+
+    带默认值，旧配置（JSONB 里没有这一段）加载时自动补齐，向后兼容。
+    """
+
+    max_per_visit: int = Field(default=4, ge=0, le=50)
+    code_dwell_s: int = Field(default=20, ge=1, le=600)
+    end_progress: int = Field(default=98, ge=50, le=100)
+    home_dwell_s: int = Field(default=20, ge=1, le=600)
+
+
+class QuietRequest(_Strict):
+    """POST /pet/quiet 请求体——minutes=0 解除静音，5..1440 设置静音分钟数。
+
+    用类型并集表达「0 或 5..1440」，1..4 与越界值都会得到标准 422。
+    """
+
+    minutes: Literal[0] | Annotated[int, Field(ge=5, le=1440)]
+
+
+class QuietResponse(_Strict):
+    proactive_muted_until: str | None
+
+
+class SpeciesChooseRequest(_Strict):
+    """POST /pet/species/choose 请求体——species=null 表示随机重抽。"""
+
+    species: str | None = Field(default=None, max_length=64)
+
+
 class PetPersonas(_Strict):
     duck: str = Field(default=DEFAULT_PERSONAS["duck"], max_length=400)
     goose: str = Field(default=DEFAULT_PERSONAS["goose"], max_length=400)
@@ -141,7 +172,8 @@ class PetModeTemplates(_Strict):
     greet: str = Field(default=DEFAULT_TEMPLATES["greet"], max_length=800)
     idle_monologue: str = Field(default=DEFAULT_TEMPLATES["idle_monologue"], max_length=800)
     summary_react: str = Field(default=DEFAULT_TEMPLATES["summary_react"], max_length=800)
-    selection_explain: str = Field(default=DEFAULT_TEMPLATES["selection_explain"], max_length=800)
+    # 放开 markdown 后默认模板变长，上限同步提高。
+    selection_explain: str = Field(default=DEFAULT_TEMPLATES["selection_explain"], max_length=1200)
     selection_qa: str = Field(default=DEFAULT_TEMPLATES["selection_qa"], max_length=800)
     free_chat: str = Field(default=DEFAULT_TEMPLATES["free_chat"], max_length=800)
     follow_up: str = Field(default=DEFAULT_TEMPLATES["follow_up"], max_length=800)
@@ -196,6 +228,8 @@ class PetConfig(_Strict):
     enable_free_chat: bool = True
     enable_proactive: bool = True
     enable_long_term_memory: bool = True
+    # 主动开口阈值：随 GET /pet/config 公开下发，前端据此判定触发时机。
+    proactive_thresholds: ProactiveThresholds = Field(default_factory=ProactiveThresholds)
     per_mode_daily_limit: dict[str, int] = Field(
         default_factory=lambda: {
             "greet": 80,
@@ -238,13 +272,15 @@ class PetConfig(_Strict):
             "greet": 40,
             "idle_monologue": 35,
             "summary_react": 60,
-            "selection_explain": 100,
+            # 这两个模式放开了 markdown（行内码＋短代码块），预算相应提到 280，
+            # 让解释代码时不至于在代码块中途被截断。
+            "selection_explain": 280,
             "selection_qa": 80,
             "free_chat": 100,
             "follow_up": 90,
             "article_finished": 70,
             "reading_assist": 70,
-            "code_assist": 100,
+            "code_assist": 280,
             "recommend_next": 80,
             "pet_care": 20,
         },
@@ -270,6 +306,10 @@ class PublicPetConfig(_Strict):
     tint: str
     enabled: bool
     visitor_can_change: bool
+    # 主动开口阈值（公开下发给前端 proactive 引擎）。
+    proactive_thresholds: ProactiveThresholds = Field(default_factory=ProactiveThresholds)
+    # 该访客的静音截止时间（ISO 字符串）；未静音或已过期为 null。
+    proactive_muted_until: str | None = None
 
 
 # Task 36: configurable LLM cost rates.
