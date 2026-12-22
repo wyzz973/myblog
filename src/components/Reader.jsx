@@ -357,6 +357,11 @@ export default function Reader({ post: postSummary, onBack, onOpenPost, onSelect
                 if (b.t === 'h4') return <h4 key={i}>{b.inline ? renderInline(b.inline) : b.c}</h4>;
                 if (b.t === 'code') return <CodeBlock key={i} code={b.c} />;
                 if (b.t === 'hr') return <hr key={i} className="reader-hr" />;
+                if (b.t === 'image') return (
+                  <figure key={i} className="reader-figure">
+                    <img src={b.src} alt={b.alt || ''} loading="lazy" decoding="async" />
+                  </figure>
+                );
                 if (b.t === 'quote') return (
                   <blockquote key={i} className="reader-quote">
                     {b.inline ? renderInline(b.inline) : b.c}

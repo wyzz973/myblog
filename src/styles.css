@@ -1581,6 +1581,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .reader-body.zh { font-family: 'Noto Serif SC', serif; font-size: 17px; line-height: 1.85; }
 .reader-body p { margin: 0 0 22px; text-wrap: pretty; }
+.reader-figure { margin: 0 0 22px; }
+.reader-figure img { display: block; width: 100%; height: auto; border-radius: 8px; }
 .reader-body h2 {
   font-family: 'JetBrains Mono', monospace;
   font-size: 15px;
